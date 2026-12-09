@@ -11,6 +11,7 @@ import (
 
 	"github.com/kanatovs/universal-videoservice/internal/config"
 	"github.com/kanatovs/universal-videoservice/internal/httpapi"
+	"github.com/kanatovs/universal-videoservice/internal/postgres"
 )
 
 func Run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
@@ -21,8 +22,14 @@ func Run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	if err != nil {
 		return fmt.Errorf("listen for HTTP requests: %w", err)
 	}
+	pool, err := postgres.Open(ctx, cfg.DatabaseURL)
+	if err != nil {
+		listener.Close()
+		return err
+	}
+	defer pool.Close()
 	server := &http.Server{
-		Handler:           httpapi.NewHandler(),
+		Handler:           httpapi.NewHandler(pool.Ping),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      15 * time.Second,

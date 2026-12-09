@@ -10,12 +10,13 @@ import (
 
 func cleanEnvironment(t *testing.T) {
 	t.Helper()
-	for _, key := range []string{"HTTP_ADDR", "HTTP_SHUTDOWN_TIMEOUT", "LOG_LEVEL"} {
+	for _, key := range []string{"HTTP_ADDR", "HTTP_SHUTDOWN_TIMEOUT", "LOG_LEVEL", "DATABASE_URL"} {
 		t.Setenv(key, "")
 		if err := os.Unsetenv(key); err != nil {
 			t.Fatal(err)
 		}
 	}
+	t.Setenv("DATABASE_URL", "postgres://video:synthetic-password@127.0.0.1:15432/video?sslmode=disable")
 }
 
 func TestLoadDefaults(t *testing.T) {
@@ -34,11 +35,13 @@ func TestLoadOverrides(t *testing.T) {
 	t.Setenv("HTTP_ADDR", "[::1]:9090")
 	t.Setenv("HTTP_SHUTDOWN_TIMEOUT", "250ms")
 	t.Setenv("LOG_LEVEL", "debug")
+	t.Setenv("DATABASE_URL", "postgresql://demo:synthetic-password@localhost:5432/example?sslmode=require")
 	cfg, err := Load()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.HTTPAddr != "[::1]:9090" || cfg.ShutdownTimeout != 250*time.Millisecond || cfg.LogLevel != slog.LevelDebug {
+	if cfg.HTTPAddr != "[::1]:9090" || cfg.ShutdownTimeout != 250*time.Millisecond || cfg.LogLevel != slog.LevelDebug ||
+		cfg.DatabaseURL != "postgresql://demo:synthetic-password@localhost:5432/example?sslmode=require" {
 		t.Fatalf("unexpected overrides: %+v", cfg)
 	}
 }
@@ -50,6 +53,9 @@ func TestLoadRejectsInvalidValues(t *testing.T) {
 		{"HTTP_SHUTDOWN_TIMEOUT", ""}, {"HTTP_SHUTDOWN_TIMEOUT", "0s"},
 		{"HTTP_SHUTDOWN_TIMEOUT", "-1s"}, {"HTTP_SHUTDOWN_TIMEOUT", "not-a-duration"},
 		{"LOG_LEVEL", ""}, {"LOG_LEVEL", "secret-invalid-level"},
+		{"DATABASE_URL", ""}, {"DATABASE_URL", "https://localhost/video"},
+		{"DATABASE_URL", "postgres://localhost/"}, {"DATABASE_URL", "postgres:///video"},
+		{"DATABASE_URL", "postgres://user:secret-invalid-password%zz@localhost/video"},
 	} {
 		t.Run(tc.key+"/"+tc.value, func(t *testing.T) {
 			cleanEnvironment(t)
@@ -58,9 +64,19 @@ func TestLoadRejectsInvalidValues(t *testing.T) {
 			if err == nil || !strings.Contains(err.Error(), tc.key) {
 				t.Fatalf("expected error naming %s, got %v", tc.key, err)
 			}
-			if strings.Contains(err.Error(), "secret-invalid-level") {
+			if strings.Contains(err.Error(), "secret-invalid-") {
 				t.Fatal("configuration error leaked the raw value")
 			}
 		})
+	}
+}
+
+func TestLoadRequiresDatabaseURL(t *testing.T) {
+	cleanEnvironment(t)
+	if err := os.Unsetenv("DATABASE_URL"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Load(); err == nil {
+		t.Fatal("expected an error for missing DATABASE_URL")
 	}
 }

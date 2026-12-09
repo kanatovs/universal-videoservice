@@ -1,15 +1,100 @@
 # Initial Architecture
 
-Status: V01 design baseline with V02's HTTP foundation implemented for review.
-Only configuration, logging, health/readiness, and shutdown are implemented;
-the remaining architecture below is a design. Product rules are in
+Status: V01 design baseline and V02's HTTP foundation completed in initial commit
+`9757894`, published on `feature/foundation`.
+V03 adds a PostgreSQL pool, explicit migrations and database readiness for review;
+only infrastructure and health endpoints are implemented. The remaining product
+architecture below is a design. Product rules are in
 [PROJECT.md](../PROJECT.md); tooling and policies are in
 [ADR 0001](decisions/0001-v01-baseline.md). The
 [OpenAPI draft](../api/openapi.yaml) describes the initial HTTP boundary; only
-`GET /healthz` and `GET /readyz` currently exist. All paths are relative to the
-service origin. V02 startup and checks are documented in [README](../README.md).
+`GET /healthz` and PostgreSQL-backed `GET /readyz` currently exist. All paths are relative to the
+service origin. Current startup and checks are documented in [README](../README.md).
 
-## Components and trust
+The [V03 storage decision](decisions/0002-v03-postgresql.md) records pool ownership,
+schema boundaries and probe behavior. `/healthz` is independent of PostgreSQL;
+`/readyz` returns 503 on failed/timed-out database ping without exposing details.
+Migrations run as explicit operations, and HTTP shutdown precedes pool closure.
+
+## Implemented architecture through V03
+
+This section describes actual code. The later product diagrams and domain model
+are design targets, not implemented modules.
+
+```mermaid
+flowchart LR
+    ENV[Process environment] --> CFG[internal/config]
+    CFG --> MAIN[cmd/server]
+    SIG[Interrupt / termination signal] --> MAIN
+    MAIN --> APP[internal/app]
+    APP --> HTTP[net/http server]
+    HTTP --> LIVE[GET /healthz]
+    HTTP --> READY[GET /readyz]
+    READY --> POOL[internal/postgres: pgxpool]
+    POOL --> PG[(PostgreSQL 18.7)]
+    SQL[migrations/*.sql] --> GOOSE[Goose CLI 3.30.2]
+    GOOSE --> PG
+    COMPOSE[compose.yaml + local .env] --> PG
+    APP -. closes after HTTP drains .-> POOL
+```
+
+Runtime scope is one Go process and one dedicated Compose PostgreSQL service.
+Goose is a separate manually invoked tool, not part of server startup. There is
+no frontend, authentication, domain API, media adapter or LiveKit process yet.
+
+### Actual repository responsibilities
+
+```text
+cmd/server/main.go                  entry point, JSON logger, OS signals, exit code
+internal/config/config.go          environment defaults and safe validation
+internal/app/app.go                listener, pool ownership, HTTP lifecycle
+internal/httpapi/handler.go        liveness and database readiness endpoints
+internal/postgres/pool.go          concrete bounded pgx connection pool
+internal/*/*_test.go               focused unit/lifecycle tests
+internal/postgres/integration_test.go  explicit integration-tag database tests
+migrations/00001_create_app_schema.sql  app namespace, no domain tables
+compose.yaml                       pinned local PostgreSQL and named volume
+.env.example                       safe sample settings
+go.mod / go.sum                    runtime dependency versions and checksums
+api/openapi.yaml                   health/readiness plus unimplemented API draft
+docs/                              decisions, roadmap, architecture and reports
+```
+
+### Startup and request flow
+
+1. `cmd/server.run` calls `config.Load`; invalid input logs a safe error and exits 1.
+2. The process configures `slog` and a context canceled by OS termination signals.
+3. `app.Run` opens the HTTP listener and constructs a PostgreSQL pool. Pool creation
+   is lazy: a correctly configured but unavailable database does not prevent serving.
+4. `httpapi.NewHandler` receives the pool's `Ping` operation. The HTTP transport
+   depends on that callback, not on PostgreSQL driver types.
+5. `/healthz` responds directly. `/readyz` calls the callback with inherited
+   request cancellation and a maximum two-second deadline.
+6. The readiness result maps to safe JSON 200 or 503; raw driver errors are neither
+   returned to the caller nor logged with connection credentials.
+
+### Data and migration ownership
+
+The application database is `video` by default. Goose owns its migration history
+table; migration 1 creates an empty `app` schema for future domain tables. No
+projects, API keys, meetings, participants or chat records are persisted yet.
+Readiness verifies connectivity only, not whether migrations were applied.
+
+The pool owns up to ten connections. HTTP shutdown drains requests within the
+configured deadline, forcibly closes unfinished HTTP connections if necessary,
+and then closes the database pool. Migration tooling owns its own separate
+connection lifecycle. PostgreSQL data lives in the project's named volume and
+survives a normal container stop/restart.
+
+### Local configuration boundary
+
+Compose reads ignored `.env` for database initialization; the Go process reads
+process environment variables only. Credentials are not compiled into the server.
+Default HTTP and PostgreSQL host ports are loopback-only: 8080 and 15432.
+Generated local credentials and tool binaries are ignored by Git. The local
+development superuser is not a proposed production authorization model.
+
+## Planned product components and trust
 
 ```mermaid
 flowchart LR

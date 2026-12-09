@@ -10,9 +10,12 @@ This document consolidates the concept supplied in `Downloads/PROJECT.md` and th
 subsequent product discussion. The original file has not been modified. The
 implementation plan is in [docs/ROADMAP.md](docs/ROADMAP.md).
 
-V01 decisions and V02's minimal HTTP application are prepared for review.
+V01 decisions and V02's minimal HTTP application are complete and included in
+initial commit `9757894`, published on `feature/foundation`.
 Implemented: environment configuration, JSON logging, health/readiness endpoints,
-and graceful shutdown. No database, media, meeting API, or web UI is implemented.
+and graceful shutdown. V03 adds PostgreSQL Compose, pgx pooling, explicit SQL
+migrations and database readiness for review. No media, meeting API, or web UI
+is implemented. V03 remains unchecked pending its authorized commit.
 Further roadmap tasks, commits, pushes, and deployment require explicit requests.
 See [architecture](docs/architecture.md), [accepted decisions](docs/decisions/0001-v01-baseline.md),
 and [startup instructions](README.md).

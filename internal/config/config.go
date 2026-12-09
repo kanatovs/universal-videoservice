@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -14,6 +15,7 @@ type Config struct {
 	HTTPAddr        string
 	ShutdownTimeout time.Duration
 	LogLevel        slog.Level
+	DatabaseURL     string
 }
 
 func Load() (Config, error) {
@@ -52,6 +54,13 @@ func Load() (Config, error) {
 		default:
 			return Config{}, fmt.Errorf("LOG_LEVEL must be DEBUG, INFO, WARN, or ERROR")
 		}
+	}
+	cfg.DatabaseURL = strings.TrimSpace(os.Getenv("DATABASE_URL"))
+	databaseURL, err := url.Parse(cfg.DatabaseURL)
+	if err != nil || databaseURL == nil ||
+		(databaseURL.Scheme != "postgres" && databaseURL.Scheme != "postgresql") ||
+		databaseURL.Hostname() == "" || databaseURL.Path == "" || databaseURL.Path == "/" {
+		return Config{}, fmt.Errorf("DATABASE_URL must be a PostgreSQL URL with a host and database name")
 	}
 	return cfg, nil
 }

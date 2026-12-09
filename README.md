@@ -1,17 +1,19 @@
 # Universal Video Conferencing Platform
 
-An independent Go and LiveKit portfolio project. Only V02's HTTP foundation is
-implemented: configuration, JSON logs, health endpoints, and graceful shutdown.
-Meetings, authentication, PostgreSQL, LiveKit, and the web UI are not implemented.
+An independent Go and LiveKit portfolio project. V01/V02 are complete; V03's
+PostgreSQL foundation is implemented for review. Meetings, authentication,
+LiveKit, and the web UI are not implemented.
 
 ## Prerequisites
 
-- Go 1.27.5, pinned in `go.mod`. Install a supported Go release before running.
-- No external services or production dependencies are needed for V02.
+- Go 1.27.5, pinned in `go.mod`.
+- Docker Desktop with its Linux engine and Docker Compose.
+- PostgreSQL 18.7, started by the pinned Compose service below.
+- Goose v3.30.2 CLI for explicit SQL migrations.
 
-The development machine has a verified Go 1.27.5 installation in ignored
-`.tools/go1.27.5/go`. The system Go 1.25.5 was not modified. To use the local
-installation in the current PowerShell session:
+The development machine has verified Go 1.27.5 in ignored
+`.tools/go1.27.5/go`; the system Go installation was not modified. In PowerShell,
+from the repository root:
 
 ```powershell
 $env:Path = "$PWD\.tools\go1.27.5\go\bin;$env:Path"
@@ -19,19 +21,75 @@ $env:GOTOOLCHAIN = 'local'
 go version
 ```
 
-The local installation is not committed. On another machine, install Go 1.27.5
-from [the official distribution](https://go.dev/dl/) and verify its checksum.
-Do not use the old partial downloads in `.tools/`.
+On another machine install Go 1.27.5 from [the official distribution](https://go.dev/dl/)
+and verify its checksum. `GOTOOLCHAIN=local` prevents implicit toolchain downloads.
+The local `.tools/` installation is not committed.
 
-The default Go toolchain setting can download the pinned toolchain when the
-installed version is older. `GOTOOLCHAIN=local` prevents automatic downloads;
-use it with the required Go version already installed.
+## Start PostgreSQL
 
-The root project passed tests, vet, build, the race detector, and real-process
-checks on Go 1.27.5. Exact results are in
-[V02 verification](docs/verification-v02.md).
+```powershell
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+```
+
+Use your own local password in the ignored `.env`, updating both
+`POSTGRES_PASSWORD` and `DATABASE_URL` consistently. The committed values are
+synthetic examples, not production credentials. An existing `.env` must not be
+overwritten. During V03 verification a local file with generated credentials was
+created; those values were not printed or committed.
+
+```powershell
+docker compose config --quiet
+docker compose up -d --wait postgres
+```
+
+The service binds only `127.0.0.1:15432` by default. PostgreSQL 18 stores data in
+named volume `universal-videoservice_postgres_data`, mounted at
+`/var/lib/postgresql`. The image patch and OCI digest are pinned in `compose.yaml`.
+Changing `POSTGRES_PORT` also requires changing the URL port. Changing init
+credentials does not rewrite credentials inside an already initialized volume.
+
+## Apply migrations
+
+Install the pinned standalone migration tool in the ignored local tool directory:
+
+```powershell
+$env:GOBIN = "$PWD\.tools\bin"
+go install -tags 'no_clickhouse no_libsql no_mysql no_mssql no_sqlite3 no_vertica no_ydb' github.com/pressly/goose/v3/cmd/goose@v3.30.2
+$env:Path = "$PWD\.tools\bin;$env:Path"
+goose -version
+```
+
+This excludes unneeded database drivers. Goose is an operations/development CLI,
+not a dependency linked into the server. The server uses `pgx/v5` v5.13.0.
+
+The Go server reads process environment variables, not `.env`. For the simple
+unquoted single-line format in `.env.example`, load only its URL into this terminal
+without printing it:
+
+```powershell
+$env:DATABASE_URL = ((Get-Content .env | Where-Object { $_ -like 'DATABASE_URL=*' }) -split '=', 2)[1]
+$env:GOOSE_DRIVER = 'postgres'
+$env:GOOSE_DBSTRING = $env:DATABASE_URL
+goose -env none -dir migrations up
+goose -env none -dir migrations status
+```
+
+Do not put real connection credentials in command arguments or logs. Keep URLs
+properly percent-encoded when passwords contain reserved URL characters.
+The URL must use `postgres://` or `postgresql://`, an explicit host and database.
+`sslmode=disable` is for this loopback-only local setup; use appropriate TLS for
+external database connections.
+
+Migration `00001_create_app_schema.sql` creates the `app` namespace. Goose records
+applied versions in its own metadata table. No project, user, or meeting tables
+are introduced early. Repeating `up` does not reapply a completed migration.
+Migrations never run automatically on server startup. Rollback is a manual
+operation and is exercised only on isolated scratch databases in tests; the
+initial rollback intentionally has no `CASCADE`.
 
 ## Run
+
+With `DATABASE_URL` set in the current terminal:
 
 ```powershell
 go run ./cmd/server
@@ -44,47 +102,62 @@ curl.exe -i http://127.0.0.1:8080/healthz
 curl.exe -i http://127.0.0.1:8080/readyz
 ```
 
-Both GET endpoints currently return HTTP 200 and `{"status":"ok"}` with
-`Content-Type: application/json` and `Cache-Control: no-store`. Readiness has no
-external dependencies at this stage; PostgreSQL readiness belongs to V03.
-Unsupported methods return 405; unknown paths return 404. These framework errors
-use the standard library's plain-text format. Versioned application error
-contracts will be introduced with the application API.
+- `/healthz`: HTTP 200, `{"status":"ok"}`; checks the application process only.
+- `/readyz`: pings PostgreSQL with a maximum two-second deadline. Success returns
+  HTTP 200, `{"status":"ok"}`; database failure returns HTTP 503,
+  `{"status":"unavailable"}` without internal error details.
+- Both endpoints use JSON and `Cache-Control: no-store`.
+- Readiness checks connectivity, not the migration version. Apply migrations
+  explicitly before using future application features.
+- The process can start while PostgreSQL is offline if the connection configuration
+  is valid; liveness remains available and readiness recovers when PostgreSQL does.
+- Unsupported methods return 405; unknown paths return 404, currently using
+  standard-library plain-text errors.
 
-Stop with Ctrl+C, or SIGTERM on supported operating systems. For direct process
-signal verification, build and run the executable rather than the `go run` wrapper:
+Stop with Ctrl+C, or SIGTERM on supported systems. For direct signal checks,
+build and run the executable rather than the `go run` wrapper:
 
 ```powershell
 go build -o bin/server.exe ./cmd/server
 .\bin\server.exe
 ```
 
+The server drains HTTP requests before closing its PostgreSQL pool. The pool is
+limited to 10 connections, has a two-second connection timeout, one-hour maximum
+connection lifetime, and 30-minute maximum idle time. Request cancellation is
+passed to readiness checks. Database parse errors never log the raw URL.
+
+To stop only this database while retaining its data:
+
+```powershell
+docker compose stop postgres
+```
+
+Do not delete volumes to fix startup or migration errors. Normal stop preserves
+data; never run destructive cleanup against an existing developer database.
+
 ## Configuration
 
-The server reads process environment variables. `.env.example` documents safe
-values; neither `.env` nor `.env.example` is loaded automatically.
+`.env.example` documents the variables. Compose reads `.env` for its PostgreSQL
+service; the Go process reads only its own environment.
 
 | Variable | Default | Accepted values |
 | --- | --- | --- |
-| `HTTP_ADDR` | `127.0.0.1:8080` | Host and numeric port 1..65535; IPv6 uses brackets |
-| `HTTP_SHUTDOWN_TIMEOUT` | `10s` | Positive Go duration, such as `500ms` or `10s` |
+| `HTTP_ADDR` | `127.0.0.1:8080` | Host and numeric port 1..65535; bracket IPv6 |
+| `HTTP_SHUTDOWN_TIMEOUT` | `10s` | Positive Go duration |
 | `LOG_LEVEL` | `INFO` | DEBUG, INFO, WARN, ERROR; case-insensitive |
+| `DATABASE_URL` | Required | PostgreSQL URL with explicit host and database |
+| `POSTGRES_DB` | `video` | Compose initialization database |
+| `POSTGRES_USER` | `video` | Compose initialization user; local superuser for development |
+| `POSTGRES_PASSWORD` | Required | Compose initialization password; never committed |
+| `POSTGRES_PORT` | `15432` | Published loopback port |
 
-Unset variables use defaults; explicitly empty variables are invalid. Invalid
-configuration and startup failures exit with code 1. Logs are JSON on stderr;
-configuration errors name variables without logging their raw values. There is
-no HTTP access log or request-header/body logging in V02.
-
-The default listener is loopback-only and serves plain HTTP for development.
-Using `:8080` binds all available interfaces intentionally. Public HTTPS deployment
-is outside this task.
-
-HTTP timeouts are fixed initially: request headers 5s, request reading 10s,
-response writing 15s, idle connections 60s. Headers are limited to 1 MiB.
-On shutdown the listener closes and active requests can complete within the
-configured shutdown deadline. After that deadline, active connections are closed
-and the process reports an error. These limits must be revisited before long-lived
-streaming endpoints are introduced.
+Invalid configuration and startup failures exit 1. Logs are JSON on stderr;
+no request headers, bodies, passwords, or connection URLs are logged. There is no
+HTTP access log yet. HTTP request-header/read/write/idle timeouts are 5s/10s/15s/60s;
+headers are limited to 1 MiB. Shutdown waits up to `HTTP_SHUTDOWN_TIMEOUT`, then
+closes unfinished HTTP connections and reports a timeout. Long-lived streaming
+will require revisiting these limits in its own task.
 
 ## Verify
 
@@ -93,32 +166,48 @@ gofmt -l ./cmd ./internal
 go test ./...
 go vet ./...
 go build ./...
+docker compose config --quiet
 ```
 
-`gofmt -l` should print no paths. Tests cover configuration, endpoint contracts,
-occupied-address startup failure, graceful draining, and forced connection cleanup
-after a shutdown deadline. They use real loopback connections and no external
-services. On this development machine, the already installed MSYS2 GCC enables
-the race detector. Set these variables for the current terminal only:
+For database integration tests, start PostgreSQL, install pinned Goose, and set
+the URL as above. This must point to a dedicated local development instance with
+rights to create test databases:
+
+```powershell
+$env:TEST_DATABASE_URL = $env:DATABASE_URL
+$env:GOOSE_BIN = (Resolve-Path .tools/bin/goose.exe).Path
+go test -tags=integration -count=1 -timeout=120s ./internal/postgres
+```
+
+Tests create uniquely named `video_v03_test_*` databases, apply/rollback/reapply
+migrations there, simulate unavailable connections, verify readiness recovery and
+pool cleanup, and remove only their own scratch databases. They never roll back,
+terminate connections to, or drop the database named in `TEST_DATABASE_URL`.
+Missing integration configuration fails explicitly; tests are not silently skipped.
+
+The existing MSYS2 GCC on this machine enables race checks:
 
 ```powershell
 $env:Path = "C:\msys64\ucrt64\bin;$env:Path"
 $env:CGO_ENABLED = '1'
 $env:CC = 'gcc'
 go test -race ./...
+go test -race -tags=integration -count=1 -timeout=120s ./internal/postgres
 ```
 
-On other Windows machines, supply a compatible C compiler for race checks.
-The application has no third-party Go dependencies.
+Other Windows machines need a compatible C compiler. No ORM, cache, or message
+broker was added.
 
 ## Project documents
 
 - [Product scope](PROJECT.md)
 - [Architecture](docs/architecture.md)
 - [V01 decisions](docs/decisions/0001-v01-baseline.md)
+- [V03 storage decision](docs/decisions/0002-v03-postgresql.md)
+- [V03 completion report](docs/report-v03.md)
 - [Roadmap](docs/ROADMAP.md)
-- [API draft](api/openapi.yaml): health endpoints only are implemented; all
-  other operations remain design drafts.
+- [V02 verification](docs/verification-v02.md): historical foundation checks.
+- [API draft](api/openapi.yaml): only the health/readiness endpoints are implemented.
 
-No license has been selected yet. No production-readiness or media-security
-guarantee is implied by this HTTP foundation.
+No license has been selected. The local superuser setup is for development, not
+production deployment or a production security guarantee.

@@ -3,7 +3,7 @@
   "info": {
     "title": "Universal Video Conferencing Platform API",
     "version": "0.1.0-draft",
-    "description": "V01 design draft with V02 health endpoints implemented. Only GET /healthz and GET /readyz exist; all /v1 operations remain unimplemented. JSON serialization is valid YAML. Credential classes are not interchangeable. Cross-tenant resources return 404. All meeting, session and credential responses use Cache-Control: no-store. Unimplemented future capabilities are not implied."
+    "description": "V01 design draft with V03 PostgreSQL-backed readiness implemented. Only GET /healthz and GET /readyz exist; all /v1 operations remain unimplemented. JSON serialization is valid YAML. Credential classes are not interchangeable. Cross-tenant resources return 404. All meeting, session and credential responses use Cache-Control: no-store."
   },
   "servers": [
     {
@@ -35,7 +35,7 @@
       "get": {
         "operationId": "getReadiness",
         "summary": "Check readiness for the implemented service stage",
-        "description": "V02 has no database dependency. V03 adds PostgreSQL readiness. Do not require services that have not been introduced.",
+        "description": "Ping PostgreSQL with the request context and a maximum two-second deadline. Return 503 on failure without database details. Liveness is independent of PostgreSQL. This probe does not verify migration version.",
         "security": [],
         "responses": {
           "200": {
@@ -49,7 +49,24 @@
             }
           },
           "503": {
-            "$ref": "#/components/responses/Error503"
+            "description": "PostgreSQL is unavailable or the readiness deadline was exceeded.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadinessUnavailable"
+                }
+              }
+            }
           }
         }
       }
@@ -1462,11 +1479,26 @@
             "maxLength": 512
           }
         }
+      },
+      "ReadinessUnavailable": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "unavailable"
+            ]
+          }
+        }
       }
     }
   },
   "x-roadmap-task": "V01",
-  "x-implementation-status": "health-endpoints-only-v02",
+  "x-implementation-status": "health-and-postgres-readiness-v03",
   "x-deferred-contracts": [
     "History pagination payloads (V23)",
     "Moderation operations and guarantees (V20/V09)",

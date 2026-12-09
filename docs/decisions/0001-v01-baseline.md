@@ -1,7 +1,7 @@
 # ADR 0001: V01 product and technical baseline
 
 - Date: 2026-12-01
-- Status: accepted product direction; documentation prepared for review, uncommitted
+- Status: accepted; V01 completed and included in initial commit `9757894`
 - Scope: V01 only; no implementation or dependency installation
 
 ## Authority
@@ -17,10 +17,12 @@ agreed behavior still need discussion. Explanations are provided on request.
 - Intended Go module: `github.com/kanatovs/universal-videoservice`.
 - One root Go module; the example communicates through public HTTP APIs only.
 - Primary branch: `main`; initial feature branch: `feature/foundation`.
-- No commit, push, remote configuration/creation, license choice, or publication
-  is authorized by this decision. Naming does not verify repository ownership.
-- With no commits yet, the selected feature branch is unborn. A normal `main`
-  ref will be established after a first commit in an authorized workflow.
+- This decision originally authorized no commit, push, remote configuration,
+  license choice, or publication. Naming alone did not verify repository ownership.
+- Subsequent repository state: the owner manually created initial commit
+  `9757894` containing V01/V02 and published `feature/foundation` to the configured
+  GitHub origin. Local `main` exists at the same commit. No additional commit or
+  push is implied by recording that state; license selection remains deferred.
 
 ## Confirmed product behavior
 

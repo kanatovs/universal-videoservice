@@ -2,11 +2,15 @@
 
 ## Status and operating rules
 
-Planning baseline: 2026-11-29. V01 documents and V02's minimal HTTP application
-have been prepared for review. V02 verification on Go 1.27.5, including the race
-detector and real-process signal handling, passed on 2026-12-09; see the
-[verification report](verification-v02.md). All task checkboxes remain incomplete until
-authorized commits. No database, media, or meeting functionality exists. See
+Planning baseline: 2026-11-29. V01 and V02 are complete and included in the
+manually created initial commit `9757894`, published on `feature/foundation`.
+V02 verification on Go 1.27.5, including the race detector and real-process signal
+handling, passed on 2026-12-09; see the [verification report](verification-v02.md).
+The owner explicitly requested reconciliation of V01/V02 completion markers
+after that commit. V03's PostgreSQL foundation is implemented and verified for
+review; see the [report](report-v03.md). It remains the first unchecked task.
+No project, meeting, or media functionality
+exists. See
 [PROJECT.md](../PROJECT.md) for product scope, confirmed behavior, and boundaries.
 
 Execute only a task explicitly requested by the user. This plan is not permission
@@ -20,12 +24,14 @@ The earlier TaskFlow/LinkPulse/NotifyHub project sequence does not describe this
 repository. The latest explicit request establishes this separate project's scope.
 
 Branches use the user's `feature/`, `test/`, `ci/`, and `docs/` conventions.
-The owner approved `main` and `feature/foundation`, now prepared locally.
+The owner approved `main` and `feature/foundation`; both exist locally.
 The intended module path is `github.com/kanatovs/universal-videoservice`.
-The repository still has no commits or configured remote. Until a first commit
-exists, `main` cannot coexist as a normal branch ref with the unborn feature
-branch; establish the primary branch ref during an authorized Git workflow.
-License, remote creation/configuration, and publication remain deferred.
+The current branch is `feature/foundation`, tracking `origin/feature/foundation`.
+Both local branches and that remote-tracking ref point to `9757894` at this
+documentation update. `origin` is configured as
+`https://github.com/kanatovs/universal-videoservice.git`. The preceding remote
+status check confirmed publication of `feature/foundation`; `main` was local only.
+License selection and further publication or branch changes remain deferred.
 
 Every task entry gives its scope, expected files, acceptance checks, prerequisites,
 and proposed Conventional Commit. Exact HTTP paths and filenames remain subject
@@ -59,7 +65,7 @@ under `web/e2e`. Test setup and commands are added alongside the first tests.
 Suggested branch: `feature/foundation`.
 Study: process lifecycle, HTTP, environment variables, containers, SQL migrations.
 
-- [ ] **V01 — Confirm implementation contracts and tooling decisions**
+- [x] **V01 — Confirm implementation contracts and tooling decisions**
   - Scope: decide module path, supported tool versions, migration tool, initial
     browser targets, and the product defaults listed in PROJECT.md. Define
     activation, reconnect, host absence, expiration, and single-device behavior.
@@ -72,9 +78,10 @@ Study: process lifecycle, HTTP, environment variables, containers, SQL migration
   - Commit: `docs(architecture): define initial contracts and implementation decisions`.
   - Review artifacts: [decision](decisions/0001-v01-baseline.md),
     [architecture](architecture.md), and [API draft](../api/openapi.yaml).
-    No V01 commit has been authorized or created.
+  - Completion: included with V02 in initial commit `9757894`; no separate V01
+    commit was created. Completion marker reconciled at the owner's request.
 
-- [ ] **V02 — Create the minimal Go HTTP application**
+- [x] **V02 — Create the minimal Go HTTP application**
   - Scope: root module, `cmd/server`, HTTP health response, server timeouts,
     signal handling, graceful shutdown, structured logging, safe configuration.
     Create packages only where justified; no database or media integration.
@@ -86,9 +93,12 @@ Study: process lifecycle, HTTP, environment variables, containers, SQL migration
   - Dependencies: V01.
   - Commit: `feat(server): add HTTP application lifecycle and health endpoint`.
   - Review artifacts: Go module, `cmd/server`, `internal/config`, `internal/app`,
-    `internal/httpapi`, tests, and [README](../README.md). No commit authorized.
+    `internal/httpapi`, tests, and [README](../README.md).
+  - Completion: initial commit `9757894`, published on `feature/foundation`;
+    [verification report](verification-v02.md). Completion marker reconciled
+    at the owner's request.
 
-- [ ] **V03 — Add local PostgreSQL and versioned migrations**
+- [x] **V03 — Add local PostgreSQL and versioned migrations**
   - Scope: Compose PostgreSQL service, pgx pool, readiness separate from liveness,
     selected migration tool, first necessary schema, documented safe commands.
     Never automatically destroy a developer's volume or database.
@@ -98,6 +108,10 @@ Study: process lifecycle, HTTP, environment variables, containers, SQL migration
   - Verification: Go checks, Compose validation, real database migration/readiness tests.
   - Dependencies: V02.
   - Commit: `feat(storage): add PostgreSQL connectivity and migrations`.
+  - Implementation artifacts: [storage decision](decisions/0002-v03-postgresql.md),
+    Compose, pgx pool, `app` schema migration, PostgreSQL readiness and tests.
+    Required checks passed; see the [V03 report](report-v03.md).
+    Keep this task unchecked until an authorized commit; V04 is not started.
 
 ## Phase 2 — Project isolation and meeting access
 
