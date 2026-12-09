@@ -1,0 +1,8 @@
+.env
+.env.*
+!.env.example
+.tools/
+bin/
+coverage.out
+*.test
+*.exe

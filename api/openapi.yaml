@@ -1,0 +1,1478 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Universal Video Conferencing Platform API",
+    "version": "0.1.0-draft",
+    "description": "V01 design draft with V02 health endpoints implemented. Only GET /healthz and GET /readyz exist; all /v1 operations remain unimplemented. JSON serialization is valid YAML. Credential classes are not interchangeable. Cross-tenant resources return 404. All meeting, session and credential responses use Cache-Control: no-store. Unimplemented future capabilities are not implied."
+  },
+  "servers": [
+    {
+      "url": "/",
+      "description": "Same-origin application API; deployment origin is not configured in V01."
+    }
+  ],
+  "paths": {
+    "/healthz": {
+      "get": {
+        "operationId": "getLiveness",
+        "summary": "Check application process liveness",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Process is alive.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/readyz": {
+      "get": {
+        "operationId": "getReadiness",
+        "summary": "Check readiness for the implemented service stage",
+        "description": "V02 has no database dependency. V03 adds PostgreSQL readiness. Do not require services that have not been introduced.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Required dependencies are available.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/v1/meetings": {
+      "post": {
+        "operationId": "createMeeting",
+        "summary": "Create a meeting in the authenticated project",
+        "description": "No project ID accepted from the body. Does not create organizer presence or admit guests. Creation has no automatic retry guarantee.",
+        "security": [
+          {
+            "ProjectKey": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateMeetingRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful operation.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Must be no-store.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Meeting"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/v1/meetings/{meeting_id}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/MeetingID"
+        }
+      ],
+      "get": {
+        "operationId": "getMeeting",
+        "summary": "Retrieve a project-scoped meeting",
+        "security": [
+          {
+            "ProjectKey": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful operation.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Must be no-store.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Meeting"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/v1/meetings/{meeting_id}/organizer-access": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/MeetingID"
+        }
+      ],
+      "post": {
+        "operationId": "createOrganizerAccess",
+        "summary": "Issue a single-use organizer ticket",
+        "description": "Trusted caller must authorize its external user. The first request binds the meeting to an organizer subject; later requests must match. Tickets expire after 60 seconds. Repeated requests do not create a second organizer. Endpoint unavailable in ending/ended.",
+        "security": [
+          {
+            "ProjectKey": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrganizerAccessRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful operation.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Must be no-store.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizerTicket"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/v1/access/organizer/exchange": {
+      "post": {
+        "operationId": "exchangeOrganizerTicket",
+        "summary": "Consume an organizer ticket",
+        "description": "Public credential exchange, not anonymous privilege assignment. Atomically consume a valid unused ticket. Invalid, expired or used tickets return a uniform 401. Session is scoped to the ticket's participant and meeting.",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrganizerExchangeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful operation.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Must be no-store.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionCredential"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/v1/meetings/{meeting_id}/invitations": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/MeetingID"
+        }
+      ],
+      "post": {
+        "operationId": "createInvitation",
+        "summary": "Create a shared 24-hour guest invitation",
+        "description": "Lifetime is fixed at 86400 seconds from creation. No lifetime override or request body. Display/share secret only in the controlled invitation fragment. Does not grant admission.",
+        "security": [
+          {
+            "ProjectKey": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Successful operation.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Must be no-store.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvitationCredential"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/v1/meetings/{meeting_id}/invitations/{invitation_id}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/MeetingID"
+        },
+        {
+          "$ref": "#/components/parameters/InvitationID"
+        }
+      ],
+      "delete": {
+        "operationId": "revokeInvitation",
+        "summary": "Revoke a project-scoped guest invitation",
+        "description": "Prevents new exchanges; existing participant sessions are unaffected. Repeated revocation of a known scoped invitation is successful.",
+        "security": [
+          {
+            "ProjectKey": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Invitation revoked."
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/v1/access/guest/exchange": {
+      "post": {
+        "operationId": "exchangeGuestInvitation",
+        "summary": "Create a waiting guest session",
+        "description": "Validate the invitation secret, expiry, revocation and meeting state. Create a waiting participant. Names confer no identity or role. Invalid credentials return uniform 401. A new exchange creates a new admission request; it is not a reconnect mechanism.",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GuestExchangeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful operation.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Must be no-store.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionCredential"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/v1/session": {
+      "get": {
+        "operationId": "getParticipantState",
+        "summary": "Retrieve the caller's meeting and admission state",
+        "description": "Used for authenticated lobby polling. Only returns the caller's participant and a safe meeting view.",
+        "security": [
+          {
+            "ParticipantSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful operation.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Must be no-store.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionState"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/v1/session/media-access": {
+      "post": {
+        "operationId": "createMediaAccess",
+        "summary": "Request scoped media connection credentials",
+        "description": "Organizer may initially connect in created; admitted guests require active. Deny waiting/rejected/removed participants and ending/ended meetings. Admitted reconnect does not require organizer presence. Enforce verified connection ownership; V09/V10 must finalize lease/retry semantics before implementation. A request ID is not proof of ownership.",
+        "security": [
+          {
+            "ParticipantSession": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MediaAccessRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful operation.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Must be no-store.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaAccess"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/v1/meetings/{meeting_id}/waiting-participants": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/MeetingID"
+        }
+      ],
+      "get": {
+        "operationId": "listWaitingParticipants",
+        "summary": "List waiting guests as the organizer",
+        "description": "Only the meeting organizer may enumerate waiting guests. List visibility does not itself prove current media presence or authorize admission.",
+        "security": [
+          {
+            "ParticipantSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful operation.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Must be no-store.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WaitingPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/v1/meetings/{meeting_id}/participants/{participant_id}/admit": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/MeetingID"
+        },
+        {
+          "$ref": "#/components/parameters/ParticipantID"
+        }
+      ],
+      "post": {
+        "operationId": "admitParticipant",
+        "summary": "Manually admit a waiting guest",
+        "description": "Organizer must have verified media presence; meeting must be active. Unknown presence fails safely. Repeating the same admitted outcome is idempotent, but still requires caller authorization. Conflicting terminal admission decisions return 409.",
+        "security": [
+          {
+            "ParticipantSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful operation.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Must be no-store.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Participant"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/v1/meetings/{meeting_id}/participants/{participant_id}/reject": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/MeetingID"
+        },
+        {
+          "$ref": "#/components/parameters/ParticipantID"
+        }
+      ],
+      "post": {
+        "operationId": "rejectParticipant",
+        "summary": "Reject a waiting guest",
+        "description": "Only the meeting organizer with verified media presence may decide. Repeating rejection is idempotent. Wrong meeting/target scope returns 404. Never reject the organizer using this guest action.",
+        "security": [
+          {
+            "ParticipantSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful operation.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Must be no-store.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Participant"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/v1/meetings/{meeting_id}/end": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/MeetingID"
+        }
+      ],
+      "post": {
+        "operationId": "endMeeting",
+        "summary": "Permanently request meeting termination",
+        "description": "Either project backend owning the meeting or its organizer session may request end. Other participants are forbidden. Atomically enter ending and persist pending cleanup. Return current ending/ended state on repeated requests. 202 acknowledges the request, not guaranteed media disconnection. Never reactivate ended. Actual self-hosted stale-token exclusion is gated by V09.",
+        "security": [
+          {
+            "ProjectKey": []
+          },
+          {
+            "ParticipantSession": []
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful operation.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Must be no-store.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Meeting"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "ProjectKey": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "opaque-project-api-key",
+        "description": "Server-to-server only. Resolves one project. Never expose in a browser."
+      },
+      "ParticipantSession": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "opaque-participant-session",
+        "description": "Revocable application session scoped to one meeting/participant. Not a project key or LiveKit JWT."
+      }
+    },
+    "parameters": {
+      "MeetingID": {
+        "name": "meeting_id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_-]+$"
+        }
+      },
+      "ParticipantID": {
+        "name": "participant_id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_-]+$"
+        }
+      },
+      "InvitationID": {
+        "name": "invitation_id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_-]+$"
+        }
+      }
+    },
+    "responses": {
+      "Error400": {
+        "description": "Invalid request; reject malformed JSON, invalid types, unknown fields and invalid bounds.",
+        "headers": {
+          "Cache-Control": {
+            "description": "Must be no-store.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "no-store"
+              ]
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Error401": {
+        "description": "Missing, invalid, expired, revoked or consumed credential. Do not reveal credential lookup details.",
+        "headers": {
+          "Cache-Control": {
+            "description": "Must be no-store.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "no-store"
+              ]
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Error403": {
+        "description": "Authenticated caller lacks the required role or admission.",
+        "headers": {
+          "Cache-Control": {
+            "description": "Must be no-store.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "no-store"
+              ]
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Error404": {
+        "description": "Resource absent or outside the caller's project/meeting scope.",
+        "headers": {
+          "Cache-Control": {
+            "description": "Must be no-store.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "no-store"
+              ]
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Error409": {
+        "description": "Meeting state, admission outcome, organizer binding or active-device claim conflict.",
+        "headers": {
+          "Cache-Control": {
+            "description": "Must be no-store.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "no-store"
+              ]
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Error429": {
+        "description": "Request rate limit reached. Follow Retry-After when supplied.",
+        "headers": {
+          "Cache-Control": {
+            "description": "Must be no-store.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "no-store"
+              ]
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Error503": {
+        "description": "Required dependency or verified presence unavailable; retry only according to operation semantics.",
+        "headers": {
+          "Cache-Control": {
+            "description": "Must be no-store.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "no-store"
+              ]
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "Health": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok"
+            ]
+          }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "message",
+          "request_id"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "request_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        }
+      },
+      "MeetingState": {
+        "type": "string",
+        "enum": [
+          "created",
+          "active",
+          "ending",
+          "ended"
+        ]
+      },
+      "AdmissionState": {
+        "type": "string",
+        "enum": [
+          "waiting",
+          "admitted",
+          "rejected",
+          "removed"
+        ]
+      },
+      "Meeting": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "title",
+          "state",
+          "created_at",
+          "activated_at",
+          "ended_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "state": {
+            "$ref": "#/components/schemas/MeetingState"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "activated_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "ended_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        }
+      },
+      "CreateMeetingRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "title"
+        ],
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        }
+      },
+      "OrganizerAccessRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "external_subject",
+          "display_name"
+        ],
+        "properties": {
+          "external_subject": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "description": "Project-scoped external user identifier; does not authenticate a caller."
+          },
+          "display_name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          }
+        }
+      },
+      "OrganizerTicket": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "ticket",
+          "expires_at"
+        ],
+        "properties": {
+          "ticket": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 8192,
+            "description": "Sensitive bearer credential. Never log, cache, or place in query parameters."
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "OrganizerExchangeRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "ticket"
+        ],
+        "properties": {
+          "ticket": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096,
+            "writeOnly": true
+          }
+        }
+      },
+      "GuestExchangeRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "invitation_token",
+          "display_name"
+        ],
+        "properties": {
+          "invitation_token": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096,
+            "writeOnly": true
+          },
+          "display_name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          }
+        }
+      },
+      "InvitationCredential": {
+        "type": "object",
+        "description": "The expiry equals created_at plus 24 hours. Returned secret is not recoverable through a read endpoint.",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "invitation_token",
+          "created_at",
+          "expires_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "invitation_token": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 8192,
+            "description": "Sensitive bearer credential. Never log, cache, or place in query parameters."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Participant": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "meeting_id",
+          "display_name",
+          "role",
+          "admission"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "meeting_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "display_name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "organizer",
+              "participant"
+            ]
+          },
+          "admission": {
+            "$ref": "#/components/schemas/AdmissionState"
+          }
+        }
+      },
+      "SessionCredential": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "session_token",
+          "expires_at",
+          "participant"
+        ],
+        "properties": {
+          "session_token": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 8192,
+            "description": "Sensitive bearer credential. Never log, cache, or place in query parameters."
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "participant": {
+            "$ref": "#/components/schemas/Participant"
+          }
+        }
+      },
+      "SessionState": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "participant",
+          "meeting",
+          "organizer_presence",
+          "session_expires_at"
+        ],
+        "properties": {
+          "participant": {
+            "$ref": "#/components/schemas/Participant"
+          },
+          "meeting": {
+            "$ref": "#/components/schemas/Meeting"
+          },
+          "organizer_presence": {
+            "type": "string",
+            "enum": [
+              "present",
+              "absent",
+              "unknown"
+            ]
+          },
+          "session_expires_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "MediaAccessRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "connection_attempt_id"
+        ],
+        "properties": {
+          "connection_attempt_id": {
+            "type": "string",
+            "minLength": 16,
+            "maxLength": 128,
+            "description": "Fresh random identifier for this UI connection attempt; not an authorization credential. Claim fencing is finalized at V09/V10."
+          }
+        }
+      },
+      "MediaAccess": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "server_url",
+          "token",
+          "expires_at",
+          "participant_id"
+        ],
+        "properties": {
+          "server_url": {
+            "type": "string",
+            "format": "uri",
+            "description": "Public LiveKit signaling endpoint, wss outside permitted local development."
+          },
+          "token": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 8192,
+            "description": "Sensitive bearer credential. Never log, cache, or place in query parameters."
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "participant_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        }
+      },
+      "WaitingPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "participants",
+          "next_cursor"
+        ],
+        "properties": {
+          "participants": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "$ref": "#/components/schemas/Participant"
+            }
+          },
+          "next_cursor": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 512
+          }
+        }
+      }
+    }
+  },
+  "x-roadmap-task": "V01",
+  "x-implementation-status": "health-endpoints-only-v02",
+  "x-deferred-contracts": [
+    "History pagination payloads (V23)",
+    "Moderation operations and guarantees (V20/V09)",
+    "LiveKit webhook ingress signature contract (V13)",
+    "Connection claim renewal and reconnect ownership (V09/V10)",
+    "Outgoing integration event envelopes and destinations (V24)",
+    "Cross-site iframe handoff and messages (V25)"
+  ]
+}
