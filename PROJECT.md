@@ -15,9 +15,9 @@ initial commit `9757894`, published on `feature/foundation`.
 Implemented: environment configuration, JSON logging, health/readiness endpoints,
 and graceful shutdown. V03's PostgreSQL Compose, pgx pooling, SQL migrations and
 database readiness are complete in commit `7cdcf5c`. V04's local project/API-key
-administration is complete and published in commit `21178c2`. V05 completes API-key
-authentication and `GET /v1/project`, with a server-derived project context,
-recorded in its authorized commit. No media, meeting API, or web UI is implemented.
+administration is complete and published in commit `21178c2`. V05 authentication is complete in commit `13f86ac`. V06 adds project-scoped
+meeting creation/retrieval and migration 3 in its authorized commit. No media,
+meeting participation or web UI is implemented.
 Further roadmap tasks, commits, pushes, and deployment require explicit requests.
 See [architecture](docs/architecture.md), [accepted decisions](docs/decisions/0001-v01-baseline.md),
 and [startup instructions](README.md).

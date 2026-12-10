@@ -10,7 +10,10 @@ The owner explicitly requested reconciliation of V01/V02 completion markers
 after that commit. V03's PostgreSQL foundation is complete in published commit
 `7cdcf5c`; see its [verification report](report-v03.md). V04's local project/key
 administration is complete in published commit `21178c2`; see the
-[report](report-v04.md). V05 authentication is complete in its authorized commit; see its [report](report-v05.md). No meeting or media functionality exists. See
+[report](report-v04.md). V05 authentication is complete in commit `13f86ac`; see its
+[report](report-v05.md). V06 meeting creation/retrieval is complete in its
+authorized commit; see the [report](report-v06.md). No media or participation
+functionality exists. See
 [PROJECT.md](../PROJECT.md) for product scope, confirmed behavior, and boundaries.
 
 Execute only a task explicitly requested by the user. This plan is not permission
@@ -26,8 +29,8 @@ repository. The latest explicit request establishes this separate project's scop
 Branches use the user's `feature/`, `test/`, `ci/`, and `docs/` conventions.
 The owner approved `main` and `feature/foundation`; both exist locally.
 The intended module path is `github.com/kanatovs/universal-videoservice`.
-V04 and V05 use `feature/meeting-access`, tracking `origin/feature/meeting-access`.
-V04 was committed and published as `21178c2`. V05 completion is recorded in its authorized commit.
+V04 through V06 use `feature/meeting-access`, tracking `origin/feature/meeting-access`.
+V04 was committed and published as `21178c2`. V05 was committed as `13f86ac`; V06 completion is recorded in its own authorized commit.
 `feature/foundation` and
 `origin/feature/foundation` pointed to `7cdcf5c`,
 while local `main` remains at `9757894` at the start of V04. `origin` is
@@ -145,9 +148,9 @@ transactions, tenant isolation, and one-time exchanges.
   - Commit: `feat(auth): authenticate project API requests`.
   - Implementation artifacts: authenticator, scoped credential lookup, middleware,
     `GET /v1/project`, OpenAPI and [V05 report](report-v05.md). No new migration
-    or dependency. Completion is recorded in the authorized V05 commit.
+    or dependency. Completion: `13f86ac`.
 
-- [ ] **V06 — Create and retrieve project-scoped meetings**
+- [x] **V06 — Create and retrieve project-scoped meetings**
   - Scope: meeting model and initial lifecycle, create/get endpoints, validation,
     scoped SQL queries, consistent public errors, and OpenAPI updates.
   - Files: `internal/meeting/`, HTTP handlers, storage, migrations, OpenAPI.
@@ -156,6 +159,9 @@ transactions, tenant isolation, and one-time exchanges.
   - Verification: Go checks, PostgreSQL and HTTP integration tests.
   - Dependencies: V05.
   - Commit: `feat(meetings): add project-scoped meeting creation and retrieval`.
+  - Implementation artifacts: meeting service, scoped PostgreSQL store, migration 3,
+    protected create/get handlers, contract and [V06 report](report-v06.md).
+    Required checks passed; completion is recorded in the authorized V06 commit.
 
 - [ ] **V07 — Exchange organizer access for an application session**
   - Scope: trusted backend requests a short-lived organizer access exchange;

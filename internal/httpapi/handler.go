@@ -5,10 +5,11 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/kanatovs/universal-videoservice/internal/meeting"
 	"github.com/kanatovs/universal-videoservice/internal/project"
 )
 
-func NewHandler(checkReadiness func(context.Context) error, authenticate func(context.Context, string) (project.Project, error)) http.Handler {
+func NewHandler(checkReadiness func(context.Context) error, authenticate func(context.Context, string) (project.Project, error), meetings *meeting.Service) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", health)
 	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
@@ -24,6 +25,9 @@ func NewHandler(checkReadiness func(context.Context) error, authenticate func(co
 		health(w, r)
 	})
 	mux.Handle("GET /v1/project", RequireProject(authenticate, http.HandlerFunc(currentProject)))
+	handlers := meetingHandlers{service: meetings}
+	mux.Handle("POST /v1/meetings", RequireProject(authenticate, http.HandlerFunc(handlers.create)))
+	mux.Handle("GET /v1/meetings/{meeting_id}", RequireProject(authenticate, http.HandlerFunc(handlers.get)))
 	return mux
 }
 

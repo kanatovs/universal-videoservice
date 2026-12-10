@@ -4,7 +4,7 @@ Date: 2026-12-10. Status: implemented, reviewed and verified; completion recorde
 Branch: `feature/meeting-access`. The preceding V04 commit, `21178c2`
 (`feat(projects): add local project and API key administration`), was pushed to
 `origin/feature/meeting-access`. V05 is marked complete in the roadmap for its
-own explicitly authorized commit. V06 has not started.
+own explicitly authorized commit. This report describes the V05 snapshot before V06.
 
 ## Changed
 

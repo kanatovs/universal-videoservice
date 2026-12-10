@@ -14,7 +14,7 @@ func TestHealthEndpoints(t *testing.T) {
 	for _, path := range []string{"/healthz", "/readyz"} {
 		t.Run(path, func(t *testing.T) {
 			w := httptest.NewRecorder()
-			NewHandler(func(context.Context) error { return nil }, nil).ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
+			NewHandler(func(context.Context) error { return nil }, nil, nil).ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
 			if w.Code != http.StatusOK || w.Header().Get("Content-Type") != "application/json" || w.Header().Get("Cache-Control") != "no-store" {
 				t.Fatalf("unexpected response: %d %v", w.Code, w.Header())
 			}
@@ -40,7 +40,7 @@ func TestUnknownRouteAndUnsupportedMethod(t *testing.T) {
 		{http.MethodPost, "/readyz", http.StatusMethodNotAllowed},
 	} {
 		w := httptest.NewRecorder()
-		NewHandler(nil, nil).ServeHTTP(w, httptest.NewRequest(tc.method, tc.path, nil))
+		NewHandler(nil, nil, nil).ServeHTTP(w, httptest.NewRequest(tc.method, tc.path, nil))
 		if w.Code != tc.status {
 			t.Errorf("%s %s: got %d, want %d", tc.method, tc.path, w.Code, tc.status)
 		}
@@ -48,7 +48,7 @@ func TestUnknownRouteAndUnsupportedMethod(t *testing.T) {
 }
 
 func TestUnavailableDatabaseDoesNotAffectLiveness(t *testing.T) {
-	handler := NewHandler(func(context.Context) error { return errors.New("private database details") }, nil)
+	handler := NewHandler(func(context.Context) error { return errors.New("private database details") }, nil, nil)
 	for _, tc := range []struct {
 		path, body string
 		status     int
@@ -75,7 +75,7 @@ func TestReadinessForwardsCancellationAndSetsDeadline(t *testing.T) {
 			t.Error("request cancellation did not reach readiness check")
 		}
 		return ctx.Err()
-	}, nil)
+	}, nil, nil)
 	w := httptest.NewRecorder()
 	handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/readyz", nil).WithContext(ctx))
 	if w.Code != http.StatusServiceUnavailable {
@@ -85,7 +85,7 @@ func TestReadinessForwardsCancellationAndSetsDeadline(t *testing.T) {
 
 func TestReadinessWithoutCheckIsUnavailable(t *testing.T) {
 	w := httptest.NewRecorder()
-	NewHandler(nil, nil).ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/readyz", nil))
+	NewHandler(nil, nil, nil).ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/readyz", nil))
 	if w.Code != http.StatusServiceUnavailable {
 		t.Fatalf("got %d, want 503", w.Code)
 	}

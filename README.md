@@ -1,8 +1,8 @@
 # Universal Video Conferencing Platform
 
-An independent Go and LiveKit portfolio project. V01 through V05 are complete,
-including HTTP project authentication. Meetings, LiveKit and the web UI
-are not implemented.
+An independent Go and LiveKit portfolio project. V01 through V06 are complete,
+including project-scoped meeting creation and retrieval. LiveKit, meeting
+participation and the web UI are not implemented.
 
 ## Prerequisites
 
@@ -83,7 +83,9 @@ external database connections.
 Migration `00001_create_app_schema.sql` creates the `app` namespace. Migration
 `00002_create_projects_and_api_keys.sql` adds projects and API-key metadata with
 32-byte secret digests. Goose records applied versions in its own metadata table.
-There are no user or meeting tables. Repeating `up` does not reapply a migration.
+Migration `00003_create_meetings.sql` adds project-scoped meeting metadata and
+lifecycle constraints. There are no participant/session tables. Repeating `up`
+does not reapply a migration.
 Migrations never run automatically on server startup. Rollback is a manual
 operation and is exercised only on isolated scratch databases in tests; the
 initial rollback intentionally has no `CASCADE`.
@@ -169,6 +171,41 @@ Key revocation affects subsequent authentications after its database commit;
 already authenticated requests are not retroactively canceled. No user sessions,
 OAuth server, meeting access, API-key creation/revocation HTTP routes, or key
 expiry feature were added. `/healthz` and `/readyz` remain public.
+
+## Create and retrieve a meeting
+
+Apply all three migrations before using the meeting API. With the server running
+and `$issued.api_key` captured as above:
+
+```powershell
+$meeting = Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8080/v1/meetings -Headers @{ Authorization = "Bearer $($issued.api_key)" } -ContentType 'application/json' -Body (@{ title = 'Planning' } | ConvertTo-Json -Compress)
+Invoke-RestMethod -Method Get -Uri "http://127.0.0.1:8080/v1/meetings/$($meeting.id)" -Headers @{ Authorization = "Bearer $($issued.api_key)" }
+```
+
+Creation returns 201, a relative `Location: /v1/meetings/<meeting_id>` header,
+and JSON with `id`, `title`, `state`, `created_at`, `activated_at`, `ended_at`.
+The initial state is `created`; activation/end timestamps are null. Retrieval
+returns the same stored metadata with 200. Timestamps are UTC; the service
+generates opaque `mtg_` IDs followed by 32 lowercase hexadecimal characters.
+
+The title is required, trimmed at both ends, and limited to 1–200 Unicode code
+points without control characters after trimming. Duplicate titles are allowed;
+each POST creates a new meeting. Ambiguous failures must not be retried blindly:
+the API does not provide an idempotency key or duplicate-creation guarantee.
+
+Send UTF-8 `application/json` with exactly one case-sensitive `title` string
+field. Unknown/duplicate fields, invalid types, malformed JSON/UTF-8 and trailing
+JSON values return 400. The body is limited to 8192 bytes (413 on excess);
+missing/incorrect Content-Type returns 415. Invalid meeting IDs return 400.
+Missing and other projects' meetings use the same safe 404. Storage failures
+return safe 503 errors. The database operation inherits request cancellation with
+a maximum three-second deadline. Responses have the V05 request ID/error format
+and `Cache-Control: no-store`.
+
+Project ownership comes only from the API key. Creation rejects a `project_id`
+body field; header/query selectors cannot override it. Meeting creation adds no
+organizer participant, access link, media room, activation or automatic expiry.
+The 24-hour invitation rule does not expire a meeting.
 
 ## Run
 
@@ -269,6 +306,8 @@ migrations there, simulate unavailable connections, verify readiness recovery an
 pool cleanup, and exercise the actual admin executable and protected key storage.
 HTTP authentication checks cover project isolation, revocation and recovery after
 a database outage, including safe responses and credential-free application logs.
+Meeting checks exercise actual creation/retrieval, project isolation, validation,
+initial metadata, SQL constraints and migration 3 rollback/reapplication.
 They remove only their own scratch databases. They never roll back,
 terminate connections to, or drop the database named in `TEST_DATABASE_URL`.
 Missing integration configuration fails explicitly; tests are not silently skipped.
@@ -295,10 +334,12 @@ broker was added.
 - [V03 completion report](docs/report-v03.md)
 - [V04 completion report](docs/report-v04.md)
 - [V05 completion report](docs/report-v05.md)
+- [V06 completion report](docs/report-v06.md)
 - [Roadmap](docs/ROADMAP.md)
 - [V02 verification](docs/verification-v02.md): historical foundation checks.
-- [API contract/draft](api/openapi.yaml): health/readiness and current-project
-  authentication are implemented; other operations remain design drafts.
+- [API contract/draft](api/openapi.yaml): health/readiness, current-project
+  authentication and meeting creation/retrieval are implemented; other operations
+  remain design drafts.
 
 No license has been selected. The local superuser setup is for development, not
 production deployment or a production security guarantee.
