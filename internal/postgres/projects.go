@@ -56,6 +56,24 @@ func (s *ProjectStore) RevokeAPIKey(ctx context.Context, projectID, keyID string
 	return result, nil
 }
 
+func (s *ProjectStore) FindAPIKey(ctx context.Context, keyID string) (project.Credential, error) {
+	var result project.Credential
+	var digest []byte
+	err := s.pool.QueryRow(ctx, `
+		SELECT p.id, p.name, p.created_at, k.secret_hash, k.revoked_at
+		FROM app.api_keys k JOIN app.projects p ON p.id = k.project_id
+		WHERE k.id = $1`, keyID).
+		Scan(&result.Project.ID, &result.Project.Name, &result.Project.CreatedAt, &digest, &result.RevokedAt)
+	if err != nil {
+		return project.Credential{}, projectError(err)
+	}
+	if len(digest) != sha256.Size {
+		return project.Credential{}, project.ErrStorage
+	}
+	copy(result.Digest[:], digest)
+	return result, nil
+}
+
 func projectError(err error) error {
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):

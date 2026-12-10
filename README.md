@@ -1,8 +1,8 @@
 # Universal Video Conferencing Platform
 
-An independent Go and LiveKit portfolio project. V01 through V04 are complete,
-including local project/API-key administration. Meetings,
-HTTP API-key authentication, LiveKit, and the web UI are not implemented.
+An independent Go and LiveKit portfolio project. V01 through V05 are complete,
+including HTTP project authentication. Meetings, LiveKit and the web UI
+are not implemented.
 
 ## Prerequisites
 
@@ -124,14 +124,51 @@ keys, and revoking one does not revoke the others. Names are trimmed, limited to
 The token format is `key_<32 lowercase hex characters>.<64 lowercase hex characters>`.
 The secret is 32 cryptographically random bytes; the database stores only a SHA-256
 digest of the full token. Project/key IDs use independent random 16-byte values.
-API keys have no automatic expiry initially; revocation is explicit. V05 will
-implement HTTP authentication against this stored state; V04 does not add it.
+API keys have no automatic expiry initially; revocation is explicit. HTTP
+authentication checks this stored state on each request without a cache.
 
 Each command has a ten-second operation deadline and closes its pool. Exit codes
 are 0 for success/help, 2 for command syntax errors, and 1 for other failures.
 Errors go to stderr without raw SQL, URLs, or secret values. If the database write
 succeeds but stdout fails, the operation may have completed; an issued secret is
 not recoverable. Do not blindly retry ambiguous creation failures.
+
+## Authenticate a backend request
+
+`GET /v1/project` returns the project resolved from an active project API key:
+`id`, `name`, and UTC `created_at`. It does not accept a project selector. A caller
+cannot override ownership with `X-Project-ID`, a `project_id` query value, or a
+client-provided role. Those project selectors are ignored.
+
+After starting the server, use an existing project ID in `$projectID` and capture
+the one-time issuance result without printing its secret:
+
+```powershell
+$issued = go run ./cmd/admin key create --project-id $projectID --name "Backend" | ConvertFrom-Json
+Invoke-RestMethod -Method Get -Uri http://127.0.0.1:8080/v1/project -Headers @{ Authorization = "Bearer $($issued.api_key)" }
+```
+
+Project API keys belong in the integrating backend, not a browser. Only the
+Authorization bearer header is accepted; URL/body credentials are not used.
+Use HTTPS outside loopback development. Do not print headers or captured keys.
+
+Missing, malformed, unknown, wrong-secret and revoked keys receive HTTP 401 with
+the same `unauthorized` code and `Invalid or missing API key.` message. The JSON
+also contains a server-generated `request_id` matching the `X-Request-ID` response
+header. The response includes `WWW-Authenticate: Bearer realm="project-api"`.
+Duplicate Authorization headers and headers exceeding 128 bytes are rejected.
+Bearer scheme casing is ignored; the opaque token itself is case-sensitive.
+
+Database/lookup failures return HTTP 503 with `service_unavailable` and
+`Authentication temporarily unavailable.`; internal errors are not exposed.
+Authentication has a maximum two-second lookup deadline and inherits request
+cancellation; that short deadline is not imposed on the subsequent handler.
+Protected responses use JSON and `Cache-Control: no-store`.
+
+Key revocation affects subsequent authentications after its database commit;
+already authenticated requests are not retroactively canceled. No user sessions,
+OAuth server, meeting access, API-key creation/revocation HTTP routes, or key
+expiry feature were added. `/healthz` and `/readyz` remain public.
 
 ## Run
 
@@ -230,6 +267,8 @@ go test -tags=integration -count=1 -timeout=120s ./internal/postgres
 Tests create uniquely named `video_v03_test_*` databases, apply/rollback/reapply
 migrations there, simulate unavailable connections, verify readiness recovery and
 pool cleanup, and exercise the actual admin executable and protected key storage.
+HTTP authentication checks cover project isolation, revocation and recovery after
+a database outage, including safe responses and credential-free application logs.
 They remove only their own scratch databases. They never roll back,
 terminate connections to, or drop the database named in `TEST_DATABASE_URL`.
 Missing integration configuration fails explicitly; tests are not silently skipped.
@@ -255,9 +294,11 @@ broker was added.
 - [V03 storage decision](docs/decisions/0002-v03-postgresql.md)
 - [V03 completion report](docs/report-v03.md)
 - [V04 completion report](docs/report-v04.md)
+- [V05 completion report](docs/report-v05.md)
 - [Roadmap](docs/ROADMAP.md)
 - [V02 verification](docs/verification-v02.md): historical foundation checks.
-- [API draft](api/openapi.yaml): only the health/readiness endpoints are implemented.
+- [API contract/draft](api/openapi.yaml): health/readiness and current-project
+  authentication are implemented; other operations remain design drafts.
 
 No license has been selected. The local superuser setup is for development, not
 production deployment or a production security guarantee.

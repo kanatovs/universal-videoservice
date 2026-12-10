@@ -3,13 +3,15 @@
 Status: V01 design baseline and V02's HTTP foundation completed in initial commit
 `9757894`, published on `feature/foundation`.
 V03's PostgreSQL pool, migrations and readiness are complete in commit `7cdcf5c`.
-V04 adds local project/key administration. Only health HTTP endpoints
-and the local administrative CLI are implemented. The remaining product
+V04's local project/key administration is published as `21178c2`. V05 completes HTTP
+project authentication in its authorized commit. Health probes, `GET /v1/project` and the local
+administrative CLI are implemented. The remaining product
 architecture below is a design. Product rules are in
 [PROJECT.md](../PROJECT.md); tooling and policies are in
 [ADR 0001](decisions/0001-v01-baseline.md). The
 [OpenAPI draft](../api/openapi.yaml) describes the initial HTTP boundary; only
-`GET /healthz` and PostgreSQL-backed `GET /readyz` currently exist. All paths are relative to the
+`GET /healthz`, PostgreSQL-backed `GET /readyz`, and protected `GET /v1/project`
+currently exist. All paths are relative to the
 service origin. Current startup and checks are documented in [README](../README.md).
 
 The [V03 storage decision](decisions/0002-v03-postgresql.md) records pool ownership,
@@ -17,7 +19,7 @@ schema boundaries and probe behavior. `/healthz` is independent of PostgreSQL;
 `/readyz` returns 503 on failed/timed-out database ping without exposing details.
 Migrations run as explicit operations, and HTTP shutdown precedes pool closure.
 
-## Implemented architecture through V04
+## Implemented architecture through V05
 
 This section describes actual code. The later product diagrams and domain model
 are design targets, not implemented modules.
@@ -31,6 +33,10 @@ flowchart LR
     APP --> HTTP[net/http server]
     HTTP --> LIVE[GET /healthz]
     HTTP --> READY[GET /readyz]
+    HTTP --> AUTH[RequireProject middleware]
+    AUTH --> VERIFY[project.Authenticator]
+    VERIFY --> STORE
+    AUTH --> SELF[GET /v1/project]
     READY --> POOL[internal/postgres: pgxpool]
     POOL --> PG[(PostgreSQL 18.7)]
     SQL[migrations/*.sql] --> GOOSE[Goose CLI 3.30.2]
@@ -44,8 +50,8 @@ flowchart LR
 
 Runtime scope is one Go process and one dedicated Compose PostgreSQL service.
 Goose is a separate manually invoked tool, not part of server startup. There is
-no frontend, HTTP authentication, domain HTTP API, media adapter or LiveKit process
-yet. The separate administrative CLI is a short-lived trusted local process.
+no frontend, meeting HTTP API, media adapter or LiveKit process yet. The separate
+administrative CLI is a short-lived trusted local process.
 The server and each CLI invocation own different pool instances; shared nodes
 in this diagram represent package implementations, not shared process memory.
 
@@ -55,9 +61,11 @@ in this diagram represent package implementations, not shared process memory.
 cmd/server/main.go                  entry point, JSON logger, OS signals, exit code
 cmd/admin/main.go                   local project/key commands and JSON output
 internal/project/service.go         names/IDs, key issuance and revocation rules
+internal/project/auth.go            token validation and stored-digest verification
 internal/config/config.go          environment defaults and safe validation
 internal/app/app.go                listener, pool ownership, HTTP lifecycle
 internal/httpapi/handler.go        liveness and database readiness endpoints
+internal/httpapi/auth.go           bearer middleware, project context and self endpoint
 internal/postgres/pool.go          concrete bounded pgx connection pool
 internal/postgres/projects.go      parameterized project/key persistence
 internal/*/*_test.go               focused unit/lifecycle tests
@@ -67,7 +75,7 @@ migrations/00002_create_projects_and_api_keys.sql  projects and protected key me
 compose.yaml                       pinned local PostgreSQL and named volume
 .env.example                       safe sample settings
 go.mod / go.sum                    runtime dependency versions and checksums
-api/openapi.yaml                   health/readiness plus unimplemented API draft
+api/openapi.yaml                   health/readiness, current project and future API draft
 docs/                              decisions, roadmap, architecture and reports
 ```
 
@@ -127,11 +135,42 @@ repeat revocation idempotent. Foreign keys, digest-length checks and timestamps
 are enforced in PostgreSQL. Values use parameters; no administrative input is
 concatenated into production SQL.
 
-This is local operator administration, not user-facing authorization. HTTP
-API-key parsing, verification and revoked-key denial belong to V05. No public
+This is local operator administration, not user-facing authorization. V05's HTTP
+authentication consumes its stored digests and revocation state. No public
 administration endpoints, deletion, key retrieval or automatic rotation exist.
 Database commit and terminal output cannot be atomic: an output failure may
 leave a created key whose secret is no longer recoverable.
+
+### HTTP project authentication
+
+`RequireProject` accepts one bounded Authorization header with a bearer scheme.
+It generates its own request ID, uses a two-second lookup context derived from
+the request, and calls `project.Authenticator`. Health probes do not use this
+middleware; it wraps only the current-project endpoint at this stage.
+
+The authenticator validates the exact V04 token format before storage access.
+`ProjectStore.FindAPIKey` queries by public key ID and joins the owning project,
+returning the fixed-size digest and revocation timestamp. No full credential is
+sent to PostgreSQL. The calculated and stored SHA-256 digests are compared using
+`crypto/subtle.ConstantTimeCompare`. This describes the digest comparison, not
+a claim that the entire SQL/network authentication path is constant-time.
+
+Unknown, wrong-secret and revoked keys share the same unauthorized outcome;
+malformed/missing headers also map to the same safe 401 shape. Storage failures
+and cancellation map to safe 503 errors. Errors include a server-generated
+request ID, and no credential/driver details. No authentication errors or
+Authorization values are logged by the middleware.
+
+On success, only public `project.Project` metadata is put into the original
+request context under a private typed key. The short lookup context is canceled
+before the business handler runs, without canceling that handler's request.
+`ProjectFromContext` is the downstream access point. Header/query project values
+cannot choose the tenant. `GET /v1/project` returns this identity and no key data.
+
+There is no auth cache. Revocation committed before the next lookup is honored;
+an already authenticated request is not retroactively interrupted. The server
+wires the real PostgreSQL store in `app.Run`. No schema change, OAuth provider,
+session system or meeting handlers are part of V05.
 
 ## Planned product components and trust
 
@@ -163,7 +202,7 @@ exchange to the trusted meeting UI; all backend and media secrets stay server-si
 | cmd/server | Entry point | Business rules |
 | internal/app | Wiring, startup/shutdown, worker lifecycle | HTTP policy or SQL |
 | internal/config | Environment reading and validation | Secret logging |
-| internal/project | Project/key administration; HTTP verification planned in V05 | Participant roles |
+| internal/project | Project/key administration and API-key authentication | Participant roles |
 | internal/access | Invitations, tickets, application sessions | Media transport |
 | internal/meeting | Lifecycle, admission, participant permissions | HTTP/SQL/SDK specifics |
 | internal/httpapi | Request decoding, authentication middleware, response mapping | Duplicated business rules |
