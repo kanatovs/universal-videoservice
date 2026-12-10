@@ -48,7 +48,7 @@ func TestMeetingAPIIntegration(t *testing.T) {
 	}
 	service := meeting.NewService(postgres.NewMeetingStore(pool))
 	authenticator := project.NewAuthenticator(postgres.NewProjectStore(pool))
-	server := httptest.NewServer(httpapi.NewHandler(pool.Ping, authenticator.Authenticate, service))
+	server := httptest.NewServer(httpapi.NewHandler(pool.Ping, authenticator.Authenticate, service, nil))
 	t.Cleanup(server.Close)
 	client := &http.Client{Transport: &http.Transport{Proxy: nil}, Timeout: 5 * time.Second}
 	t.Cleanup(client.CloseIdleConnections)
@@ -135,7 +135,7 @@ func TestMeetingAPIIntegration(t *testing.T) {
 	_, err = pool.Exec(ctx, "INSERT INTO app.meetings (id,project_id,title,state) VALUES ($1,$2,$3,$4)",
 		"mtg_"+strings.Repeat("c", 32), first.ID, "Not activated", "active")
 	assertSQLState(t, err, "23514")
-	goose(t, databaseURL, "down")
+	goose(t, databaseURL, "down-to", "2")
 	var removed bool
 	if err := pool.QueryRow(ctx, "SELECT to_regclass('app.meetings') IS NULL").Scan(&removed); err != nil || !removed {
 		t.Fatal("meeting migration rollback did not remove its table")

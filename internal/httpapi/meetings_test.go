@@ -58,7 +58,7 @@ func TestCreateMeetingRejectsInvalidBodiesBeforeStorage(t *testing.T) {
 			store := &meetingRepository{}
 			handler := NewHandler(nil, func(context.Context, string) (project.Project, error) {
 				return project.Project{ID: "prj_" + strings.Repeat("1", 32)}, nil
-			}, meeting.NewService(store))
+			}, meeting.NewService(store), nil)
 			r := httptest.NewRequest(http.MethodPost, "/v1/meetings", strings.NewReader(tc.body))
 			r.Header.Set("Authorization", "Bearer test-token")
 			r.Header.Set("Content-Type", tc.contentType)
@@ -87,7 +87,7 @@ func TestMeetingFailuresAreSafeAndScoped(t *testing.T) {
 		store := &meetingRepository{err: tc.failure}
 		handler := NewHandler(nil, func(context.Context, string) (project.Project, error) {
 			return project.Project{ID: projectID}, nil
-		}, meeting.NewService(store))
+		}, meeting.NewService(store), nil)
 		r := httptest.NewRequest(http.MethodGet, "/v1/meetings/mtg_"+strings.Repeat("2", 32)+"?project_id=forged", nil)
 		r.Header.Set("Authorization", "Bearer test-token")
 		r.Header.Set("X-Project-ID", "forged")

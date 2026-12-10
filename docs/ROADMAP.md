@@ -11,9 +11,9 @@ after that commit. V03's PostgreSQL foundation is complete in published commit
 `7cdcf5c`; see its [verification report](report-v03.md). V04's local project/key
 administration is complete in published commit `21178c2`; see the
 [report](report-v04.md). V05 authentication is complete in commit `13f86ac`; see its
-[report](report-v05.md). V06 meeting creation/retrieval is complete in its
-authorized commit; see the [report](report-v06.md). No media or participation
-functionality exists. See
+[report](report-v05.md). V06 meeting creation/retrieval is complete in commit `cba97d7`; see the
+[report](report-v06.md). V07 organizer access and sessions are complete in their
+authorized commit; see the [report](report-v07.md). No media or UI exists. See
 [PROJECT.md](../PROJECT.md) for product scope, confirmed behavior, and boundaries.
 
 Execute only a task explicitly requested by the user. This plan is not permission
@@ -29,8 +29,8 @@ repository. The latest explicit request establishes this separate project's scop
 Branches use the user's `feature/`, `test/`, `ci/`, and `docs/` conventions.
 The owner approved `main` and `feature/foundation`; both exist locally.
 The intended module path is `github.com/kanatovs/universal-videoservice`.
-V04 through V06 use `feature/meeting-access`, tracking `origin/feature/meeting-access`.
-V04 was committed and published as `21178c2`. V05 was committed as `13f86ac`; V06 completion is recorded in its own authorized commit.
+V04 through V07 use `feature/meeting-access`, tracking `origin/feature/meeting-access`.
+V04 was committed and published as `21178c2`. V05 was committed as `13f86ac`; V06 was published as `cba97d7`. V07 completion is recorded in its own authorized commit.
 `feature/foundation` and
 `origin/feature/foundation` pointed to `7cdcf5c`,
 while local `main` remains at `9757894` at the start of V04. `origin` is
@@ -161,9 +161,9 @@ transactions, tenant isolation, and one-time exchanges.
   - Commit: `feat(meetings): add project-scoped meeting creation and retrieval`.
   - Implementation artifacts: meeting service, scoped PostgreSQL store, migration 3,
     protected create/get handlers, contract and [V06 report](report-v06.md).
-    Required checks passed; completion is recorded in the authorized V06 commit.
+    Required checks passed; completion: `cba97d7`.
 
-- [ ] **V07 — Exchange organizer access for an application session**
+- [x] **V07 — Exchange organizer access for an application session**
   - Scope: trusted backend requests a short-lived organizer access exchange;
     browser consumes it once and receives a scoped application session. Define
     secure browser transport in preparation for embedding; do not expose keys.
@@ -174,6 +174,11 @@ transactions, tenant isolation, and one-time exchanges.
   - Verification: Go checks, authentication and PostgreSQL concurrency tests.
   - Dependencies: V06.
   - Commit: `feat(access): add organizer access exchange and application sessions`.
+  - Implementation artifacts: `internal/access`, atomic PostgreSQL operations,
+    migration 4, organizer issuance/exchange and self-state routes,
+    [handoff contract](access-v07.md) and [V07 report](report-v07.md).
+    Only the latest unused ticket remains valid; earlier valid sessions survive.
+    Required checks passed; completion is recorded in the authorized V07 commit.
 
 ## Phase 3 — Real media and observed participation
 

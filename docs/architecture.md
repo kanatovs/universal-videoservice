@@ -4,15 +4,17 @@ Status: V01 design baseline and V02's HTTP foundation completed in initial commi
 `9757894`, published on `feature/foundation`.
 V03's PostgreSQL pool, migrations and readiness are complete in commit `7cdcf5c`.
 V04's local project/key administration is published as `21178c2`. V05 HTTP
-project authentication is complete in `13f86ac`. V06 adds project-scoped meeting
-creation/retrieval in its authorized commit. Health probes, the project and meeting
-HTTP endpoints, and the local administrative CLI are implemented. The remaining product
+project authentication is complete in `13f86ac`. V06 project-scoped meetings
+are published as `cba97d7`. V07 adds organizer access exchange and application
+sessions in its authorized commit. Health probes, project/meeting/access HTTP
+endpoints and the local administrative CLI are implemented. The remaining product
 architecture below is a design. Product rules are in
 [PROJECT.md](../PROJECT.md); tooling and policies are in
 [ADR 0001](decisions/0001-v01-baseline.md). The
 [OpenAPI draft](../api/openapi.yaml) describes the initial HTTP boundary; only
 `GET /healthz`, PostgreSQL-backed `GET /readyz`, protected `GET /v1/project`,
-`POST /v1/meetings` and `GET /v1/meetings/{meeting_id}` currently exist. All paths are relative to the
+`POST /v1/meetings`, `GET /v1/meetings/{meeting_id}`, organizer access issuance/
+exchange and `GET /v1/session` currently exist. All paths are relative to the
 service origin. Current startup and checks are documented in [README](../README.md).
 
 The [V03 storage decision](decisions/0002-v03-postgresql.md) records pool ownership,
@@ -20,7 +22,7 @@ schema boundaries and probe behavior. `/healthz` is independent of PostgreSQL;
 `/readyz` returns 503 on failed/timed-out database ping without exposing details.
 Migrations run as explicit operations, and HTTP shutdown precedes pool closure.
 
-## Implemented architecture through V06
+## Implemented architecture through V07
 
 This section describes actual code. The later product diagrams and domain model
 are design targets, not implemented modules.
@@ -42,6 +44,14 @@ flowchart LR
     MEETINGHTTP --> MEETINGS[internal/meeting service]
     MEETINGS --> MEETINGSTORE[internal/postgres MeetingStore]
     MEETINGSTORE --> POOL
+    AUTH --> ISSUE[POST organizer-access]
+    HTTP --> EXCHANGE[POST organizer exchange]
+    HTTP --> SESSION[RequireSession and GET /v1/session]
+    ISSUE --> ACCESS[internal/access service]
+    EXCHANGE --> ACCESS
+    SESSION --> ACCESS
+    ACCESS --> ACCESSSTORE[postgres AccessStore: transactions and scope]
+    ACCESSSTORE --> POOL
     READY --> POOL[internal/postgres: pgxpool]
     POOL --> PG[(PostgreSQL 18.7)]
     SQL[migrations/*.sql] --> GOOSE[Goose CLI 3.30.2]
@@ -55,7 +65,7 @@ flowchart LR
 
 Runtime scope is one Go process and one dedicated Compose PostgreSQL service.
 Goose is a separate manually invoked tool, not part of server startup. There is
-no frontend, meeting participation, media adapter or LiveKit process yet. The separate
+no frontend, media participation, media adapter or LiveKit process yet. The separate
 administrative CLI is a short-lived trusted local process.
 The server and each CLI invocation own different pool instances; shared nodes
 in this diagram represent package implementations, not shared process memory.
@@ -71,20 +81,24 @@ internal/config/config.go          environment defaults and safe validation
 internal/app/app.go                listener, pool ownership, HTTP lifecycle
 internal/httpapi/handler.go        liveness and database readiness endpoints
 internal/httpapi/auth.go           bearer middleware, project context and self endpoint
-internal/httpapi/meetings.go       bounded JSON, scoped meeting operations and responses
+internal/httpapi/meetings.go       bounded JSON, scoped meeting operations and shared metadata
+internal/httpapi/access.go         organizer exchange, session authentication/context and self-state
+internal/access/service.go         organizer input rules, typed credentials and secret generation
 internal/meeting/service.go        meeting identifiers, titles and initial state
 internal/postgres/pool.go          concrete bounded pgx connection pool
 internal/postgres/projects.go      parameterized project/key persistence
 internal/postgres/meetings.go      parameterized project-scoped meeting persistence
+internal/postgres/access.go        atomic ticket/session transitions and scoped reads
 internal/*/*_test.go               focused unit/lifecycle tests
 internal/postgres/integration_test.go  explicit integration-tag database tests
 migrations/00001_create_app_schema.sql  app namespace, no domain tables
 migrations/00002_create_projects_and_api_keys.sql  projects and protected key metadata
 migrations/00003_create_meetings.sql  scoped meetings and lifecycle constraints
+migrations/00004_create_organizer_access.sql  participants, tickets and sessions
 compose.yaml                       pinned local PostgreSQL and named volume
 .env.example                       safe sample settings
 go.mod / go.sum                    runtime dependency versions and checksums
-api/openapi.yaml                   health/readiness, current project and future API draft
+api/openapi.yaml                   implemented health/project/meeting/access API and future drafts
 docs/                              decisions, roadmap, architecture and reports
 ```
 
@@ -95,7 +109,8 @@ docs/                              decisions, roadmap, architecture and reports
 3. `app.Run` opens the HTTP listener and constructs a PostgreSQL pool. Pool creation
    is lazy: a correctly configured but unavailable database does not prevent serving.
 4. `httpapi.NewHandler` receives the pool's `Ping` operation, project authentication
-   callback and meeting service. HTTP code has no PostgreSQL driver dependency.
+   callback, meeting service and access service. HTTP code has no PostgreSQL
+   driver dependency.
 5. `/healthz` responds directly. `/readyz` calls the callback with inherited
    request cancellation and a maximum two-second deadline.
 6. The readiness result maps to safe JSON 200 or 503; raw driver errors are neither
@@ -107,7 +122,8 @@ The application database is `video` by default. Goose owns its migration history
 table; migration 1 creates `app`, and migration 2 adds `app.projects` and
 `app.api_keys`. Projects have an ID, name and database-assigned creation time.
 Keys have a public ID, project foreign key, name, 32-byte digest, creation time
-and optional revocation time. No meetings, participants or chat are persisted.
+and optional revocation time. Migration 3 adds meetings; migration 4 adds
+participants, organizer tickets and participant sessions. Chat is not persisted.
 Readiness verifies connectivity only, not whether migrations were applied.
 
 The pool owns up to ten connections. HTTP shutdown drains requests within the
@@ -179,7 +195,8 @@ cannot choose the tenant. `GET /v1/project` returns this identity and no key dat
 There is no auth cache. Revocation committed before the next lookup is honored;
 an already authenticated request is not retroactively interrupted. The server
 wires the real PostgreSQL store in `app.Run`. No schema change, OAuth provider,
-session system or meeting handlers were part of V05; V06 adds the meeting paths.
+session system or meeting handlers were part of V05; V06 adds meeting paths,
+and V07 adds participant sessions.
 
 ### Project-scoped meeting metadata
 
@@ -210,11 +227,62 @@ Successful responses omit project ownership, organizer and internal media data;
 they contain only public meeting metadata with UTC/null timestamps, `no-store`
 and a server-generated request ID. Creation returns 201 and a relative Location.
 
-No organizer participant, ticket, invitation, room, expiry, list/update/delete
-operation or media integration is introduced. The accepted overall lifecycle
+V06 introduced no organizer participant, ticket, invitation, room, expiry,
+list/update/delete operation or media integration. V07 adds the access described
+below. The accepted overall lifecycle
 remains `created -> active -> ending -> ended`; subsequent tasks implement those
 transitions from verified media events and explicit termination. Invitation
 expiry must not be interpreted as meeting expiry. See the [V06 report](report-v06.md).
+
+### Organizer tickets and participant sessions
+
+V07 implements project-authorized `POST /v1/meetings/{meeting_id}/organizer-access`,
+public credential exchange `POST /v1/access/organizer/exchange`, and session-only
+`GET /v1/session`. `internal/access` validates input and credential classes,
+generates cryptographic secrets and passes only lookup IDs/digests to the store.
+`AccessStore` enforces credential verification and business state checks within
+the atomic SQL operations. `RequireSession` exposes a private typed context,
+without letting query/header selectors choose a different project or participant.
+
+Issuance locks the project-scoped meeting, binds its first organizer subject,
+and reuses that participant for later requests. Another subject conflicts; the
+trusted backend is responsible for authenticating and authorizing that external
+user. The partial unique organizer index and composite project/meeting/participant
+foreign keys defend the stored relationship. Subsequent issuance updates the
+public display name and revokes every older unused ticket before inserting the
+new 60-second ticket in the same transaction. Already consumed tickets and
+existing sessions are unaffected.
+
+Exchange finds the ticket's stored scope, then follows the same lock order as
+issuance: meeting before ticket. It compares SHA-256 digests with
+`crypto/subtle.ConstantTimeCompare`, conditionally consumes a live unused ticket,
+and inserts a 24-hour session in one transaction. A failed INSERT rolls back the
+consumption; concurrent consumers allow only one successful session creation.
+Expiry uses PostgreSQL wall-clock time after lock waits. IDs and secrets are
+independent random values, with different `otk_`/`ses_` credential prefixes.
+No claim is made that the whole SQL/network path is constant-time.
+
+Session authentication checks expiry/revocation on every request, then loads only
+the stored admitted organizer and scoped meeting. The three-second lookup
+context inherits cancellation and is canceled before the business handler gets
+the original request context plus verified state. Transaction rollback has its
+own bounded cleanup context. Errors do not contain SQL, input credentials or
+driver details; unknown/invalid/expired/revoked credentials use uniform 401s.
+
+Self-state never returns the session token, external subject or internal project
+ID. It reports media presence as `unknown`, leaving the meeting `created` until
+verified media activation is implemented. A valid session can read closing/ended
+metadata for UI exit handling, while new ticket issuance and exchange are blocked
+there. This read grants no media access. New sessions preserve earlier valid
+sessions; one-device media ownership remains V09/V10. API-key revocation does not
+implicitly revoke the independently issued participant sessions.
+
+Migration 4 adds `app.participants`, `app.organizer_tickets` and
+`app.participant_sessions`, a composite unique meeting key, scoped foreign keys,
+exact TTL checks and partial uniqueness for a single pending ticket. It adds no
+cleanup worker, guest routes, logout/revocation API, cookies or UI. The
+[V07 handoff contract](access-v07.md) describes the future browser behavior;
+[V07 report](report-v07.md) records actual verification.
 
 ## Planned product components and trust
 
@@ -247,7 +315,7 @@ exchange to the trusted meeting UI; all backend and media secrets stay server-si
 | internal/app | Wiring, startup/shutdown, worker lifecycle | HTTP policy or SQL |
 | internal/config | Environment reading and validation | Secret logging |
 | internal/project | Project/key administration and API-key authentication | Participant roles |
-| internal/access | Invitations, tickets, application sessions | Media transport |
+| internal/access | Implemented: organizer tickets and application sessions; later: guest invitations | Media transport |
 | internal/meeting | Implemented: title/ID rules and meeting create/get; later: lifecycle, admission and permissions | HTTP/SQL/SDK specifics |
 | internal/httpapi | Request decoding, authentication middleware, response mapping | Duplicated business rules |
 | internal/postgres | SQL and transaction implementations | HTTP response semantics |

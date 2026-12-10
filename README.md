@@ -1,8 +1,8 @@
 # Universal Video Conferencing Platform
 
-An independent Go and LiveKit portfolio project. V01 through V06 are complete,
-including project-scoped meeting creation and retrieval. LiveKit, meeting
-participation and the web UI are not implemented.
+An independent Go and LiveKit portfolio project. V01 through V07 are complete,
+including project-scoped meetings, organizer access exchange and participant
+sessions. LiveKit, media participation and the web UI are not implemented.
 
 ## Prerequisites
 
@@ -84,8 +84,9 @@ Migration `00001_create_app_schema.sql` creates the `app` namespace. Migration
 `00002_create_projects_and_api_keys.sql` adds projects and API-key metadata with
 32-byte secret digests. Goose records applied versions in its own metadata table.
 Migration `00003_create_meetings.sql` adds project-scoped meeting metadata and
-lifecycle constraints. There are no participant/session tables. Repeating `up`
-does not reapply a migration.
+lifecycle constraints. Migration `00004_create_organizer_access.sql` adds organizer
+participants, single-use tickets and participant sessions with scoped foreign
+keys. Repeating `up` does not reapply a migration.
 Migrations never run automatically on server startup. Rollback is a manual
 operation and is exercised only on isolated scratch databases in tests; the
 initial rollback intentionally has no `CASCADE`.
@@ -174,7 +175,7 @@ expiry feature were added. `/healthz` and `/readyz` remain public.
 
 ## Create and retrieve a meeting
 
-Apply all three migrations before using the meeting API. With the server running
+Apply all four migrations before using the current API. With the server running
 and `$issued.api_key` captured as above:
 
 ```powershell
@@ -206,6 +207,55 @@ Project ownership comes only from the API key. Creation rejects a `project_id`
 body field; header/query selectors cannot override it. Meeting creation adds no
 organizer participant, access link, media room, activation or automatic expiry.
 The 24-hour invitation rule does not expire a meeting.
+
+## Open organizer access
+
+The integrating backend must authenticate and authorize its own user before
+requesting access with its project API key. Use a stable `external_subject` for
+that user; the first issuance binds the meeting to this organizer. Another
+subject returns 409. A repeated request for the same subject retains its
+participant ID and updates its display name.
+
+With `$issued.api_key` and `$meeting.id` captured as above, keep all credentials
+in variables and print only public self-state:
+
+```powershell
+$ticket = Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:8080/v1/meetings/$($meeting.id)/organizer-access" -Headers @{ Authorization = "Bearer $($issued.api_key)" } -ContentType 'application/json' -Body (@{ external_subject = 'demo-user-1'; display_name = 'Organizer' } | ConvertTo-Json -Compress)
+$session = Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8080/v1/access/organizer/exchange -ContentType 'application/json' -Body (@{ ticket = $ticket.ticket } | ConvertTo-Json -Compress)
+Invoke-RestMethod -Method Get -Uri http://127.0.0.1:8080/v1/session -Headers @{ Authorization = "Bearer $($session.session_token)" }
+```
+
+Tickets expire exactly 60 seconds after database creation and can be consumed
+once. New issuance revokes earlier unused tickets. Exchange atomically consumes
+the ticket and creates a session lasting 24 hours, without sliding renewal.
+Older valid sessions remain valid. This does not implement the later single-device
+media claim. The database stores only SHA-256 credential digests.
+
+`external_subject` is case-sensitive, 1–256 Unicode code points with no control
+characters or surrounding whitespace. Display names are trimmed, then require
+1–100 code points without control characters. Names do not identify/authenticate
+users. POST bodies follow the strict UTF-8 JSON/8192-byte limits described above.
+Wrong/missing Content-Type returns 415, oversized bodies 413, and invalid data 400.
+Foreign/missing meetings return the same 404; a closed meeting or conflicting
+organizer returns 409 to the trusted backend.
+
+Exchange returns 201 with `session_token`, `expires_at` and public `participant`.
+Invalid, expired, superseded, used or meeting-ineligible tickets share a safe 401.
+Session self-state returns public participant/meeting metadata, session expiry and
+`organizer_presence: unknown`. A valid session can observe closing/ended metadata;
+new issuance/exchange is blocked in those states. No media access is granted.
+Invalid/expired/revoked sessions return 401; unavailable storage returns safe 503.
+Session lookup and access mutations inherit cancellation with a three-second
+deadline. There is no authentication cache or secret readback.
+
+Project keys, tickets and sessions are not interchangeable. Participant sessions
+cannot authenticate project-key routes; revoking a project
+key blocks new backend requests but does not itself revoke participant sessions.
+Credential responses use `no-store` and `Referrer-Policy: no-referrer`. Never
+print response credentials or log request bodies/headers. Require HTTPS outside
+loopback development. The [browser handoff contract](docs/access-v07.md) describes
+future URL-fragment capture, POST exchange and memory/sessionStorage handling;
+V07 adds no UI, iframe code, cookies, logout endpoint or public session-revoke API.
 
 ## Run
 
@@ -308,6 +358,9 @@ HTTP authentication checks cover project isolation, revocation and recovery afte
 a database outage, including safe responses and credential-free application logs.
 Meeting checks exercise actual creation/retrieval, project isolation, validation,
 initial metadata, SQL constraints and migration 3 rollback/reapplication.
+Access checks cover real ticket/session exchange, cross-project and role boundaries,
+last-ticket replacement, expiry/revocation, concurrent issuance/consumption,
+transaction rollback on failed persistence and migration 4 down/up.
 They remove only their own scratch databases. They never roll back,
 terminate connections to, or drop the database named in `TEST_DATABASE_URL`.
 Missing integration configuration fails explicitly; tests are not silently skipped.
@@ -335,11 +388,13 @@ broker was added.
 - [V04 completion report](docs/report-v04.md)
 - [V05 completion report](docs/report-v05.md)
 - [V06 completion report](docs/report-v06.md)
+- [V07 completion report](docs/report-v07.md)
+- [Organizer access and browser handoff](docs/access-v07.md)
 - [Roadmap](docs/ROADMAP.md)
 - [V02 verification](docs/verification-v02.md): historical foundation checks.
 - [API contract/draft](api/openapi.yaml): health/readiness, current-project
-  authentication and meeting creation/retrieval are implemented; other operations
-  remain design drafts.
+  authentication, meeting creation/retrieval and organizer access/session routes
+  are implemented; other operations remain design drafts.
 
 No license has been selected. The local superuser setup is for development, not
 production deployment or a production security guarantee.

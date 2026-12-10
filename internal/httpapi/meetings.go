@@ -128,14 +128,20 @@ func writeMeeting(w http.ResponseWriter, status int, value meeting.Meeting) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(struct {
-		ID          string        `json:"id"`
-		Title       string        `json:"title"`
-		State       meeting.State `json:"state"`
-		CreatedAt   time.Time     `json:"created_at"`
-		ActivatedAt *time.Time    `json:"activated_at"`
-		EndedAt     *time.Time    `json:"ended_at"`
-	}{value.ID, value.Title, value.State, value.CreatedAt.UTC(), utcTime(value.ActivatedAt), utcTime(value.EndedAt)})
+	_ = json.NewEncoder(w).Encode(publicMeeting(value))
+}
+
+type meetingResponse struct {
+	ID          string        `json:"id"`
+	Title       string        `json:"title"`
+	State       meeting.State `json:"state"`
+	CreatedAt   time.Time     `json:"created_at"`
+	ActivatedAt *time.Time    `json:"activated_at"`
+	EndedAt     *time.Time    `json:"ended_at"`
+}
+
+func publicMeeting(value meeting.Meeting) meetingResponse {
+	return meetingResponse{value.ID, value.Title, value.State, value.CreatedAt.UTC(), utcTime(value.ActivatedAt), utcTime(value.EndedAt)}
 }
 
 func utcTime(value *time.Time) *time.Time {
