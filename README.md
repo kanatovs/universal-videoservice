@@ -1,8 +1,8 @@
 # Universal Video Conferencing Platform
 
-An independent Go and LiveKit portfolio project. V01/V02 are complete; V03's
-PostgreSQL foundation is implemented for review. Meetings, authentication,
-LiveKit, and the web UI are not implemented.
+An independent Go and LiveKit portfolio project. V01 through V04 are complete,
+including local project/API-key administration. Meetings,
+HTTP API-key authentication, LiveKit, and the web UI are not implemented.
 
 ## Prerequisites
 
@@ -80,12 +80,58 @@ The URL must use `postgres://` or `postgresql://`, an explicit host and database
 `sslmode=disable` is for this loopback-only local setup; use appropriate TLS for
 external database connections.
 
-Migration `00001_create_app_schema.sql` creates the `app` namespace. Goose records
-applied versions in its own metadata table. No project, user, or meeting tables
-are introduced early. Repeating `up` does not reapply a completed migration.
+Migration `00001_create_app_schema.sql` creates the `app` namespace. Migration
+`00002_create_projects_and_api_keys.sql` adds projects and API-key metadata with
+32-byte secret digests. Goose records applied versions in its own metadata table.
+There are no user or meeting tables. Repeating `up` does not reapply a migration.
 Migrations never run automatically on server startup. Rollback is a manual
 operation and is exercised only on isolated scratch databases in tests; the
 initial rollback intentionally has no `CASCADE`.
+
+## Local project and API-key administration
+
+Apply migrations and set `DATABASE_URL` as above. The command is for a trusted
+local database operator; it does not expose a public admin API. It reads only
+database configuration, so HTTP address/log-level settings do not affect it.
+
+```powershell
+go run ./cmd/admin project create --name "Demo platform"
+```
+
+Use the returned project ID for key creation:
+
+```powershell
+go run ./cmd/admin key create --project-id "prj_<32 lowercase hex characters>" --name "Backend integration"
+```
+
+Replace the placeholder with the actual ID. Successful commands emit one JSON
+object on stdout. Key creation returns public metadata plus `api_key` exactly
+once; save that field securely. There is no secret retrieval command. Never use
+API keys or passwords as names, copy them into logs, or commit captured output.
+
+Revoke by project ID and the public key ID, not by passing the secret:
+
+```powershell
+go run ./cmd/admin key revoke --project-id "prj_<32 lowercase hex characters>" --key-id "key_<32 lowercase hex characters>"
+```
+
+Revocation returns metadata including `revoked_at` and no secret. Repeating the
+same revocation preserves its original timestamp. A key ID belonging to another
+project is reported as not found and is not changed. A project can have multiple
+keys, and revoking one does not revoke the others. Names are trimmed, limited to
+100 Unicode characters, and reject control characters; names need not be unique.
+
+The token format is `key_<32 lowercase hex characters>.<64 lowercase hex characters>`.
+The secret is 32 cryptographically random bytes; the database stores only a SHA-256
+digest of the full token. Project/key IDs use independent random 16-byte values.
+API keys have no automatic expiry initially; revocation is explicit. V05 will
+implement HTTP authentication against this stored state; V04 does not add it.
+
+Each command has a ten-second operation deadline and closes its pool. Exit codes
+are 0 for success/help, 2 for command syntax errors, and 1 for other failures.
+Errors go to stderr without raw SQL, URLs, or secret values. If the database write
+succeeds but stdout fails, the operation may have completed; an issued secret is
+not recoverable. Do not blindly retry ambiguous creation failures.
 
 ## Run
 
@@ -176,12 +222,15 @@ rights to create test databases:
 ```powershell
 $env:TEST_DATABASE_URL = $env:DATABASE_URL
 $env:GOOSE_BIN = (Resolve-Path .tools/bin/goose.exe).Path
+go build -o .tools/admin-v04.exe ./cmd/admin
+$env:ADMIN_BIN = (Resolve-Path .tools/admin-v04.exe).Path
 go test -tags=integration -count=1 -timeout=120s ./internal/postgres
 ```
 
 Tests create uniquely named `video_v03_test_*` databases, apply/rollback/reapply
 migrations there, simulate unavailable connections, verify readiness recovery and
-pool cleanup, and remove only their own scratch databases. They never roll back,
+pool cleanup, and exercise the actual admin executable and protected key storage.
+They remove only their own scratch databases. They never roll back,
 terminate connections to, or drop the database named in `TEST_DATABASE_URL`.
 Missing integration configuration fails explicitly; tests are not silently skipped.
 
@@ -205,6 +254,7 @@ broker was added.
 - [V01 decisions](docs/decisions/0001-v01-baseline.md)
 - [V03 storage decision](docs/decisions/0002-v03-postgresql.md)
 - [V03 completion report](docs/report-v03.md)
+- [V04 completion report](docs/report-v04.md)
 - [Roadmap](docs/ROADMAP.md)
 - [V02 verification](docs/verification-v02.md): historical foundation checks.
 - [API draft](api/openapi.yaml): only the health/readiness endpoints are implemented.

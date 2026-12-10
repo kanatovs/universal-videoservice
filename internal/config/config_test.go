@@ -80,3 +80,13 @@ func TestLoadRequiresDatabaseURL(t *testing.T) {
 		t.Fatal("expected an error for missing DATABASE_URL")
 	}
 }
+
+func TestDatabaseConfigurationDoesNotRequireHTTPSettings(t *testing.T) {
+	cleanEnvironment(t)
+	t.Setenv("HTTP_ADDR", "invalid")
+	t.Setenv("LOG_LEVEL", "invalid")
+	value, err := LoadDatabaseURL()
+	if err != nil || value != os.Getenv("DATABASE_URL") {
+		t.Fatal("database-only configuration depended on HTTP settings")
+	}
+}

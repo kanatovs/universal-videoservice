@@ -2,8 +2,9 @@
 
 Status: V01 design baseline and V02's HTTP foundation completed in initial commit
 `9757894`, published on `feature/foundation`.
-V03 adds a PostgreSQL pool, explicit migrations and database readiness for review;
-only infrastructure and health endpoints are implemented. The remaining product
+V03's PostgreSQL pool, migrations and readiness are complete in commit `7cdcf5c`.
+V04 adds local project/key administration. Only health HTTP endpoints
+and the local administrative CLI are implemented. The remaining product
 architecture below is a design. Product rules are in
 [PROJECT.md](../PROJECT.md); tooling and policies are in
 [ADR 0001](decisions/0001-v01-baseline.md). The
@@ -16,7 +17,7 @@ schema boundaries and probe behavior. `/healthz` is independent of PostgreSQL;
 `/readyz` returns 503 on failed/timed-out database ping without exposing details.
 Migrations run as explicit operations, and HTTP shutdown precedes pool closure.
 
-## Implemented architecture through V03
+## Implemented architecture through V04
 
 This section describes actual code. The later product diagrams and domain model
 are design targets, not implemented modules.
@@ -35,24 +36,34 @@ flowchart LR
     SQL[migrations/*.sql] --> GOOSE[Goose CLI 3.30.2]
     GOOSE --> PG
     COMPOSE[compose.yaml + local .env] --> PG
+    ADMIN[cmd/admin] --> PROJECT[internal/project service]
+    PROJECT --> STORE[internal/postgres ProjectStore]
+    STORE --> POOL
     APP -. closes after HTTP drains .-> POOL
 ```
 
 Runtime scope is one Go process and one dedicated Compose PostgreSQL service.
 Goose is a separate manually invoked tool, not part of server startup. There is
-no frontend, authentication, domain API, media adapter or LiveKit process yet.
+no frontend, HTTP authentication, domain HTTP API, media adapter or LiveKit process
+yet. The separate administrative CLI is a short-lived trusted local process.
+The server and each CLI invocation own different pool instances; shared nodes
+in this diagram represent package implementations, not shared process memory.
 
 ### Actual repository responsibilities
 
 ```text
 cmd/server/main.go                  entry point, JSON logger, OS signals, exit code
+cmd/admin/main.go                   local project/key commands and JSON output
+internal/project/service.go         names/IDs, key issuance and revocation rules
 internal/config/config.go          environment defaults and safe validation
 internal/app/app.go                listener, pool ownership, HTTP lifecycle
 internal/httpapi/handler.go        liveness and database readiness endpoints
 internal/postgres/pool.go          concrete bounded pgx connection pool
+internal/postgres/projects.go      parameterized project/key persistence
 internal/*/*_test.go               focused unit/lifecycle tests
 internal/postgres/integration_test.go  explicit integration-tag database tests
 migrations/00001_create_app_schema.sql  app namespace, no domain tables
+migrations/00002_create_projects_and_api_keys.sql  projects and protected key metadata
 compose.yaml                       pinned local PostgreSQL and named volume
 .env.example                       safe sample settings
 go.mod / go.sum                    runtime dependency versions and checksums
@@ -76,8 +87,10 @@ docs/                              decisions, roadmap, architecture and reports
 ### Data and migration ownership
 
 The application database is `video` by default. Goose owns its migration history
-table; migration 1 creates an empty `app` schema for future domain tables. No
-projects, API keys, meetings, participants or chat records are persisted yet.
+table; migration 1 creates `app`, and migration 2 adds `app.projects` and
+`app.api_keys`. Projects have an ID, name and database-assigned creation time.
+Keys have a public ID, project foreign key, name, 32-byte digest, creation time
+and optional revocation time. No meetings, participants or chat are persisted.
 Readiness verifies connectivity only, not whether migrations were applied.
 
 The pool owns up to ten connections. HTTP shutdown drains requests within the
@@ -93,6 +106,32 @@ process environment variables only. Credentials are not compiled into the server
 Default HTTP and PostgreSQL host ports are loopback-only: 8080 and 15432.
 Generated local credentials and tool binaries are ignored by Git. The local
 development superuser is not a proposed production authorization model.
+
+### Administrative flow and credential boundary
+
+`cmd/admin` parses a fixed command vocabulary, loads only database settings and
+opens a pool under a ten-second operation context. It wires the concrete
+`postgres.ProjectStore` into the small `project.Repository` interface. Project
+rules do not depend on flag parsing, JSON or pgx. Only the CLI maps results to
+JSON and safe errors to stderr; its pool closes before the process exits.
+
+Project creation validates a trimmed name and generates a `prj_` ID from 16
+random bytes. Key issuance generates a separate `key_` ID and a 32-byte random
+secret. The full bearer token is `<key_id>.<64 hex secret characters>`. Only its
+SHA-256 digest is passed to storage. Successful persistence returns metadata;
+only then can the CLI emit the secret once. There is no readback method.
+
+Revocation uses one SQL update scoped to both project ID and key ID. Missing or
+out-of-project keys are not found. `COALESCE(revoked_at, CURRENT_TIMESTAMP)` keeps
+repeat revocation idempotent. Foreign keys, digest-length checks and timestamps
+are enforced in PostgreSQL. Values use parameters; no administrative input is
+concatenated into production SQL.
+
+This is local operator administration, not user-facing authorization. HTTP
+API-key parsing, verification and revoked-key denial belong to V05. No public
+administration endpoints, deletion, key retrieval or automatic rotation exist.
+Database commit and terminal output cannot be atomic: an output failure may
+leave a created key whose secret is no longer recoverable.
 
 ## Planned product components and trust
 
@@ -124,7 +163,7 @@ exchange to the trusted meeting UI; all backend and media secrets stay server-si
 | cmd/server | Entry point | Business rules |
 | internal/app | Wiring, startup/shutdown, worker lifecycle | HTTP policy or SQL |
 | internal/config | Environment reading and validation | Secret logging |
-| internal/project | Project/key administration and verification | Participant roles |
+| internal/project | Project/key administration; HTTP verification planned in V05 | Participant roles |
 | internal/access | Invitations, tickets, application sessions | Media transport |
 | internal/meeting | Lifecycle, admission, participant permissions | HTTP/SQL/SDK specifics |
 | internal/httpapi | Request decoding, authentication middleware, response mapping | Duplicated business rules |

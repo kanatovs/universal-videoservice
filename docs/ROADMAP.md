@@ -7,10 +7,11 @@ manually created initial commit `9757894`, published on `feature/foundation`.
 V02 verification on Go 1.27.5, including the race detector and real-process signal
 handling, passed on 2026-12-09; see the [verification report](verification-v02.md).
 The owner explicitly requested reconciliation of V01/V02 completion markers
-after that commit. V03's PostgreSQL foundation is implemented and verified for
-review; see the [report](report-v03.md). It remains the first unchecked task.
-No project, meeting, or media functionality
-exists. See
+after that commit. V03's PostgreSQL foundation is complete in published commit
+`7cdcf5c`; see its [verification report](report-v03.md). V04's local project/key
+administration is complete and marked for its authorized commit; see the
+[report](report-v04.md). V05 is the next unchecked task.
+No HTTP key authentication, meeting or media functionality exists. See
 [PROJECT.md](../PROJECT.md) for product scope, confirmed behavior, and boundaries.
 
 Execute only a task explicitly requested by the user. This plan is not permission
@@ -26,11 +27,11 @@ repository. The latest explicit request establishes this separate project's scop
 Branches use the user's `feature/`, `test/`, `ci/`, and `docs/` conventions.
 The owner approved `main` and `feature/foundation`; both exist locally.
 The intended module path is `github.com/kanatovs/universal-videoservice`.
-The current branch is `feature/foundation`, tracking `origin/feature/foundation`.
-Both local branches and that remote-tracking ref point to `9757894` at this
-documentation update. `origin` is configured as
-`https://github.com/kanatovs/universal-videoservice.git`. The preceding remote
-status check confirmed publication of `feature/foundation`; `main` was local only.
+V04 work uses `feature/meeting-access`, created from `7cdcf5c`. Its commit and
+publication were explicitly authorized by the owner. `feature/foundation` and
+`origin/feature/foundation` pointed to `7cdcf5c`,
+while local `main` remains at `9757894` at the start of V04. `origin` is
+`https://github.com/kanatovs/universal-videoservice.git`.
 License selection and further publication or branch changes remain deferred.
 
 Every task entry gives its scope, expected files, acceptance checks, prerequisites,
@@ -111,7 +112,7 @@ Study: process lifecycle, HTTP, environment variables, containers, SQL migration
   - Implementation artifacts: [storage decision](decisions/0002-v03-postgresql.md),
     Compose, pgx pool, `app` schema migration, PostgreSQL readiness and tests.
     Required checks passed; see the [V03 report](report-v03.md).
-    Keep this task unchecked until an authorized commit; V04 is not started.
+  - Completion: committed and published by the owner as `7cdcf5c`.
 
 ## Phase 2 — Project isolation and meeting access
 
@@ -119,7 +120,7 @@ Suggested branch: `feature/meeting-access`.
 Study: authentication versus authorization, hashes, bearer credentials,
 transactions, tenant isolation, and one-time exchanges.
 
-- [ ] **V04 — Bootstrap client projects and API keys locally**
+- [x] **V04 — Bootstrap client projects and API keys locally**
   - Scope: minimal trusted administrative command to create a project and an API
     key, show the secret once, and revoke a key. No public admin dashboard/API.
   - Files: `cmd/admin/`, `internal/project/`, SQL storage and migrations.
@@ -128,6 +129,9 @@ transactions, tenant isolation, and one-time exchanges.
   - Verification: Go checks, PostgreSQL tests, manual bootstrap/revoke.
   - Dependencies: V03.
   - Commit: `feat(projects): add local project and API key administration`.
+  - Implementation artifacts: `cmd/admin`, `internal/project`, PostgreSQL store,
+    migration 2 and [V04 report](report-v04.md). Completion is recorded in the
+    authorized V04 commit; V05 authentication is not included in that commit.
 
 - [ ] **V05 — Authenticate project API requests**
   - Scope: API-key verification, authenticated project context, uniform safe

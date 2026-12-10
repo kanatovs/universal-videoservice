@@ -48,7 +48,7 @@ func TestMigrationsAndPoolIntegration(t *testing.T) {
 	if err := pool.Ping(ctx); err == nil {
 		t.Fatal("closed pool still accepts work")
 	}
-	goose(t, databaseURL, "down")
+	goose(t, databaseURL, "down-to", "0")
 	checkPool, err := postgres.Open(ctx, databaseURL)
 	if err != nil {
 		t.Fatal("cannot reopen test pool")
@@ -176,7 +176,7 @@ func testDatabase(t *testing.T) (*pgx.Conn, string, string) {
 	return admin, parsed.String(), name
 }
 
-func goose(t *testing.T, databaseURL, command string) {
+func goose(t *testing.T, databaseURL string, command ...string) {
 	t.Helper()
 	binary := os.Getenv("GOOSE_BIN")
 	if binary == "" {
@@ -188,7 +188,8 @@ func goose(t *testing.T, databaseURL, command string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.CommandContext(ctx, binary, "-env", "none", "-dir", dir, command)
+	args := append([]string{"-env", "none", "-dir", dir}, command...)
+	cmd := exec.CommandContext(ctx, binary, args...)
 	cmd.Env = append(os.Environ(), "GOOSE_DRIVER=postgres", "GOOSE_DBSTRING="+databaseURL)
 	if output, err := cmd.CombinedOutput(); err != nil {
 		safeOutput := strings.ReplaceAll(string(output), databaseURL, "[redacted]")
@@ -197,7 +198,7 @@ func goose(t *testing.T, databaseURL, command string) {
 				safeOutput = strings.ReplaceAll(safeOutput, password, "[redacted]")
 			}
 		}
-		t.Fatalf("goose %s failed: %v; %s", command, err, safeOutput)
+		t.Fatalf("goose %v failed: %v; %s", command, err, safeOutput)
 	}
 }
 

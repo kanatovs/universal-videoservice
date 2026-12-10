@@ -55,12 +55,21 @@ func Load() (Config, error) {
 			return Config{}, fmt.Errorf("LOG_LEVEL must be DEBUG, INFO, WARN, or ERROR")
 		}
 	}
-	cfg.DatabaseURL = strings.TrimSpace(os.Getenv("DATABASE_URL"))
-	databaseURL, err := url.Parse(cfg.DatabaseURL)
+	cfg.DatabaseURL, err = LoadDatabaseURL()
+	if err != nil {
+		return Config{}, err
+	}
+	return cfg, nil
+}
+
+// LoadDatabaseURL is shared by the server and the local administrative command.
+func LoadDatabaseURL() (string, error) {
+	value := strings.TrimSpace(os.Getenv("DATABASE_URL"))
+	databaseURL, err := url.Parse(value)
 	if err != nil || databaseURL == nil ||
 		(databaseURL.Scheme != "postgres" && databaseURL.Scheme != "postgresql") ||
 		databaseURL.Hostname() == "" || databaseURL.Path == "" || databaseURL.Path == "/" {
-		return Config{}, fmt.Errorf("DATABASE_URL must be a PostgreSQL URL with a host and database name")
+		return "", fmt.Errorf("DATABASE_URL must be a PostgreSQL URL with a host and database name")
 	}
-	return cfg, nil
+	return value, nil
 }
