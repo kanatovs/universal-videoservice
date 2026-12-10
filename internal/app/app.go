@@ -9,9 +9,12 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/kanatovs/universal-videoservice/internal/access"
 	"github.com/kanatovs/universal-videoservice/internal/config"
 	"github.com/kanatovs/universal-videoservice/internal/httpapi"
+	"github.com/kanatovs/universal-videoservice/internal/meeting"
 	"github.com/kanatovs/universal-videoservice/internal/postgres"
+	"github.com/kanatovs/universal-videoservice/internal/project"
 )
 
 func Run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
@@ -28,8 +31,11 @@ func Run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 		return err
 	}
 	defer pool.Close()
+	authenticator := project.NewAuthenticator(postgres.NewProjectStore(pool))
+	meetings := meeting.NewService(postgres.NewMeetingStore(pool))
+	sessions := access.NewService(postgres.NewAccessStore(pool))
 	server := &http.Server{
-		Handler:           httpapi.NewHandler(pool.Ping),
+		Handler:           httpapi.NewHandler(pool.Ping, authenticator.Authenticate, meetings, sessions),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      15 * time.Second,

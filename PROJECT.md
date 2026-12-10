@@ -13,9 +13,11 @@ implementation plan is in [docs/ROADMAP.md](docs/ROADMAP.md).
 V01 decisions and V02's minimal HTTP application are complete and included in
 initial commit `9757894`, published on `feature/foundation`.
 Implemented: environment configuration, JSON logging, health/readiness endpoints,
-and graceful shutdown. V03 adds PostgreSQL Compose, pgx pooling, explicit SQL
-migrations and database readiness for review. No media, meeting API, or web UI
-is implemented. V03 remains unchecked pending its authorized commit.
+and graceful shutdown. V03's PostgreSQL Compose, pgx pooling, SQL migrations and
+database readiness are complete in commit `7cdcf5c`. V04's local project/API-key
+administration is complete and published in commit `21178c2`. V05 authentication is complete in commit `13f86ac`. V06 meeting creation/retrieval is published as `cba97d7`. V07 implements
+organizer tickets, application sessions and migration 4 in its authorized commit.
+No LiveKit, media participation or web UI is implemented.
 Further roadmap tasks, commits, pushes, and deployment require explicit requests.
 See [architecture](docs/architecture.md), [accepted decisions](docs/decisions/0001-v01-baseline.md),
 and [startup instructions](README.md).

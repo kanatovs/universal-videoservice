@@ -4,9 +4,13 @@ import (
 	"context"
 	"net/http"
 	"time"
+
+	"github.com/kanatovs/universal-videoservice/internal/access"
+	"github.com/kanatovs/universal-videoservice/internal/meeting"
+	"github.com/kanatovs/universal-videoservice/internal/project"
 )
 
-func NewHandler(checkReadiness func(context.Context) error) http.Handler {
+func NewHandler(checkReadiness func(context.Context) error, authenticate func(context.Context, string) (project.Project, error), meetings *meeting.Service, sessions *access.Service) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", health)
 	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
@@ -21,6 +25,14 @@ func NewHandler(checkReadiness func(context.Context) error) http.Handler {
 		}
 		health(w, r)
 	})
+	mux.Handle("GET /v1/project", RequireProject(authenticate, http.HandlerFunc(currentProject)))
+	handlers := meetingHandlers{service: meetings}
+	mux.Handle("POST /v1/meetings", RequireProject(authenticate, http.HandlerFunc(handlers.create)))
+	mux.Handle("GET /v1/meetings/{meeting_id}", RequireProject(authenticate, http.HandlerFunc(handlers.get)))
+	accessRoutes := accessHandlers{service: sessions}
+	mux.Handle("POST /v1/meetings/{meeting_id}/organizer-access", RequireProject(authenticate, http.HandlerFunc(accessRoutes.issueOrganizer)))
+	mux.HandleFunc("POST /v1/access/organizer/exchange", accessRoutes.exchangeOrganizer)
+	mux.Handle("GET /v1/session", RequireSession(sessions, http.HandlerFunc(currentSession)))
 	return mux
 }
 
