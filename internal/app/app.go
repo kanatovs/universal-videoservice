@@ -12,6 +12,7 @@ import (
 	"github.com/kanatovs/universal-videoservice/internal/access"
 	"github.com/kanatovs/universal-videoservice/internal/config"
 	"github.com/kanatovs/universal-videoservice/internal/httpapi"
+	medialivekit "github.com/kanatovs/universal-videoservice/internal/media/livekit"
 	"github.com/kanatovs/universal-videoservice/internal/meeting"
 	"github.com/kanatovs/universal-videoservice/internal/postgres"
 	"github.com/kanatovs/universal-videoservice/internal/project"
@@ -34,8 +35,17 @@ func Run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	authenticator := project.NewAuthenticator(postgres.NewProjectStore(pool))
 	meetings := meeting.NewService(postgres.NewMeetingStore(pool))
 	sessions := access.NewService(postgres.NewAccessStore(pool))
+	var checkMedia func(context.Context) error
+	if cfg.LiveKit.Enabled() {
+		client, err := medialivekit.New(cfg.LiveKit)
+		if err != nil {
+			listener.Close()
+			return err
+		}
+		checkMedia = client.Check
+	}
 	server := &http.Server{
-		Handler:           httpapi.NewHandler(pool.Ping, authenticator.Authenticate, meetings, sessions),
+		Handler:           httpapi.NewHandler(pool.Ping, authenticator.Authenticate, meetings, sessions, checkMedia),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      15 * time.Second,

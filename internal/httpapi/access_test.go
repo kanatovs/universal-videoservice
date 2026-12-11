@@ -14,7 +14,7 @@ import (
 func TestAccessRejectsInvalidJSONBeforeService(t *testing.T) {
 	handler := NewHandler(nil, func(context.Context, string) (project.Project, error) {
 		return project.Project{ID: "prj_" + strings.Repeat("1", 32)}, nil
-	}, nil, nil)
+	}, nil, nil, nil)
 	for _, tc := range []struct {
 		path, body string
 	}{
@@ -61,7 +61,7 @@ func TestSessionHeaderFailuresUseSessionChallenge(t *testing.T) {
 			r.Header.Add("Authorization", value)
 		}
 		w := httptest.NewRecorder()
-		NewHandler(nil, nil, nil, nil).ServeHTTP(w, r)
+		NewHandler(nil, nil, nil, nil, nil).ServeHTTP(w, r)
 		if w.Code != 401 || w.Header().Get("WWW-Authenticate") != `Bearer realm="participant-session"` || w.Header().Get("Cache-Control") != "no-store" || strings.Contains(w.Body.String(), "private") {
 			t.Fatal("invalid session header reached an unavailable service or leaked credentials")
 		}

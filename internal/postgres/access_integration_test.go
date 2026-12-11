@@ -57,7 +57,7 @@ func TestOrganizerAccessIntegration(t *testing.T) {
 	store := postgres.NewAccessStore(pool)
 	service := access.NewService(store)
 	authenticator := project.NewAuthenticator(postgres.NewProjectStore(pool))
-	server := httptest.NewServer(httpapi.NewHandler(pool.Ping, authenticator.Authenticate, meetings, service))
+	server := httptest.NewServer(httpapi.NewHandler(pool.Ping, authenticator.Authenticate, meetings, service, nil))
 	t.Cleanup(server.Close)
 	client := &http.Client{Transport: &http.Transport{Proxy: nil}, Timeout: 5 * time.Second}
 	t.Cleanup(client.CloseIdleConnections)

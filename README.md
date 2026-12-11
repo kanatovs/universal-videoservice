@@ -1,8 +1,9 @@
 # Universal Video Conferencing Platform
 
-An independent Go and LiveKit portfolio project. V01 through V07 are complete,
-including project-scoped meetings, organizer access exchange and participant
-sessions. LiveKit, media participation and the web UI are not implemented.
+An independent Go and LiveKit portfolio project. V01 through V08 are complete,
+including project-scoped meetings, organizer access/session exchange and a local
+LiveKit server adapter. Browser media
+participation and the web UI are not implemented.
 
 ## Prerequisites
 
@@ -257,6 +258,60 @@ loopback development. The [browser handoff contract](docs/access-v07.md) describ
 future URL-fragment capture, POST exchange and memory/sessionStorage handling;
 V07 adds no UI, iframe code, cookies, logout endpoint or public session-revoke API.
 
+## Local LiveKit (V08)
+
+The optional `media` Compose profile uses pinned LiveKit 1.14.0. It does not use
+Redis. Configure `LIVEKIT_URL=http://127.0.0.1:7880`, an independent
+`LIVEKIT_API_KEY`, and a random `LIVEKIT_API_SECRET` in ignored `.env`. Key values
+use letters/digits/underscore/hyphen; the secret must be 32–256 characters
+(32 random bytes encoded as 64 hex characters is suitable). Never use a project
+API key here or keep the example placeholders for a real instance. Existing
+workspace media credentials were generated without printing them.
+
+```powershell
+docker compose --profile media config --quiet
+docker compose --profile media up -d --wait postgres livekit
+```
+
+Do not print resolved Compose configuration: it contains credentials. The
+healthcheck probes the LiveKit HTTP process; application readiness additionally
+validates credentials with an authenticated RoomService call.
+
+The Go server still reads process environment, not `.env`. After setting
+`DATABASE_URL` as above, import only the media entries without evaluating the
+file as shell code or printing values:
+
+```powershell
+foreach ($line in Get-Content -LiteralPath .env) {
+    if ($line -match '^(LIVEKIT_URL|LIVEKIT_API_KEY|LIVEKIT_API_SECRET)=(.*)$') {
+        [Environment]::SetEnvironmentVariable($Matches[1], $Matches[2], 'Process')
+    }
+}
+go run ./cmd/server
+```
+
+In another terminal, `curl.exe -i http://127.0.0.1:8080/readyz/media` returns
+200 with `{"status":"ok"}`, or 503 with `status: unavailable` and one safe
+`reason`: `not_configured`, `authentication_failed`, `timeout`, `unavailable`.
+The probe returns no credentials or room names. `/healthz` and database `/readyz`
+remain independent of media availability. Removing all three media variables
+from the Go process disables integration; a partial configuration is rejected.
+
+Ports 7880/TCP, 7881/TCP and 7882/UDP are bound to loopback. The tracked local
+configuration advertises 127.0.0.1, for clients on this host only. No browser
+audio/video, cross-device access, TURN, TLS or revocation guarantee is verified
+by this stage. The internal adapter can create/read/delete rooms and sign a
+five-minute room-scoped token with explicit permissions; no HTTP media-token
+endpoint or business-meeting activation was introduced. See the
+[V08 decision](docs/decisions/0003-v08-livekit.md) and
+[V08 report](docs/report-v08.md).
+
+To stop only media while keeping PostgreSQL data:
+
+```powershell
+docker compose --profile media stop livekit
+```
+
 ## Run
 
 With `DATABASE_URL` set in the current terminal:
@@ -321,6 +376,9 @@ service; the Go process reads only its own environment.
 | `POSTGRES_USER` | `video` | Compose initialization user; local superuser for development |
 | `POSTGRES_PASSWORD` | Required | Compose initialization password; never committed |
 | `POSTGRES_PORT` | `15432` | Published loopback port |
+| `LIVEKIT_URL` | Unset, disabled | HTTP(S) origin without credentials, path, query or fragment |
+| `LIVEKIT_API_KEY` | Unset | Independent LiveKit key, 1–128 letters/digits/underscore/hyphen |
+| `LIVEKIT_API_SECRET` | Unset | Independent LiveKit secret, 32–256 letters/digits/underscore/hyphen |
 
 Invalid configuration and startup failures exit 1. Logs are JSON on stderr;
 no request headers, bodies, passwords, or connection URLs are logged. There is no
@@ -345,10 +403,15 @@ rights to create test databases:
 
 ```powershell
 $env:TEST_DATABASE_URL = $env:DATABASE_URL
+$env:TEST_LIVEKIT_URL = $env:LIVEKIT_URL
+$env:TEST_LIVEKIT_API_KEY = $env:LIVEKIT_API_KEY
+$env:TEST_LIVEKIT_API_SECRET = $env:LIVEKIT_API_SECRET
 $env:GOOSE_BIN = (Resolve-Path .tools/bin/goose.exe).Path
 go build -o .tools/admin-v04.exe ./cmd/admin
 $env:ADMIN_BIN = (Resolve-Path .tools/admin-v04.exe).Path
 go test -tags=integration -count=1 -timeout=120s ./internal/postgres
+# Full integration suite also requires the running media profile:
+go test -race -tags=integration -count=1 -timeout=120s ./...
 ```
 
 Tests create uniquely named `video_v03_test_*` databases, apply/rollback/reapply
@@ -361,6 +424,10 @@ initial metadata, SQL constraints and migration 3 rollback/reapplication.
 Access checks cover real ticket/session exchange, cross-project and role boundaries,
 last-ticket replacement, expiry/revocation, concurrent issuance/consumption,
 transaction rollback on failed persistence and migration 4 down/up.
+Media integration requires explicit `TEST_LIVEKIT_*` settings and exercises the
+real authenticated RoomService, a random test-owned room, incorrect credentials,
+an unavailable endpoint and the application's media probe. It removes only its
+own `v08_test_*` room. These are API tests, not browser media/revocation tests.
 They remove only their own scratch databases. They never roll back,
 terminate connections to, or drop the database named in `TEST_DATABASE_URL`.
 Missing integration configuration fails explicitly; tests are not silently skipped.
@@ -389,12 +456,14 @@ broker was added.
 - [V05 completion report](docs/report-v05.md)
 - [V06 completion report](docs/report-v06.md)
 - [V07 completion report](docs/report-v07.md)
+- [V08 local media decision](docs/decisions/0003-v08-livekit.md)
+- [V08 implementation report](docs/report-v08.md)
 - [Organizer access and browser handoff](docs/access-v07.md)
 - [Roadmap](docs/ROADMAP.md)
 - [V02 verification](docs/verification-v02.md): historical foundation checks.
 - [API contract/draft](api/openapi.yaml): health/readiness, current-project
-  authentication, meeting creation/retrieval and organizer access/session routes
-  are implemented; other operations remain design drafts.
+  authentication, meeting creation/retrieval, organizer access/session routes and
+  the media probe are implemented; other operations remain design drafts.
 
 No license has been selected. The local superuser setup is for development, not
 production deployment or a production security guarantee.

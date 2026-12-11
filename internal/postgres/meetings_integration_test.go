@@ -48,7 +48,7 @@ func TestMeetingAPIIntegration(t *testing.T) {
 	}
 	service := meeting.NewService(postgres.NewMeetingStore(pool))
 	authenticator := project.NewAuthenticator(postgres.NewProjectStore(pool))
-	server := httptest.NewServer(httpapi.NewHandler(pool.Ping, authenticator.Authenticate, service, nil))
+	server := httptest.NewServer(httpapi.NewHandler(pool.Ping, authenticator.Authenticate, service, nil, nil))
 	t.Cleanup(server.Close)
 	client := &http.Client{Transport: &http.Transport{Proxy: nil}, Timeout: 5 * time.Second}
 	t.Cleanup(client.CloseIdleConnections)
