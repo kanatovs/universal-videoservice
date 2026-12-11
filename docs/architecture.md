@@ -9,7 +9,9 @@ are published as `cba97d7`. V07 organizer sessions are published as `df8d0e6`.
 The owner merged PR #1 into `main` as `a33039a`. V08 adds local LiveKit and its
 server adapter on `feature/media-foundation`, completed in its authorized commit. Health probes, project/meeting/access HTTP
 endpoints and the local administrative CLI are implemented. The remaining product
-architecture below is a design. Product rules are in
+architecture below is a design. V09 adds an isolated security experiment harness;
+its measured limitations and accepted portfolio guarantee decision are in
+[ADR 0004](decisions/0004-v09-access-guarantees.md). Product rules are in
 [PROJECT.md](../PROJECT.md); tooling and policies are in
 [ADR 0001](decisions/0001-v01-baseline.md). The
 [OpenAPI draft](../api/openapi.yaml) describes the initial HTTP boundary; only
@@ -335,6 +337,48 @@ dependencies and security overrides are pinned in `go.mod`/`go.sum`; no telemetr
 server, Redis, gRPC business API or other infrastructure is added. See the
 [V08 decision](decisions/0003-v08-livekit.md) and [report](report-v08.md).
 
+## V09 verification architecture
+
+This is an implemented test harness, separate from the application runtime:
+
+```mermaid
+flowchart LR
+    RUN[scripts/test-livekit-security.ps1] --> BUILD[Static Linux Go test binary]
+    RUN --> CMP[compose.v09.yaml: isolated services]
+    BUILD --> JWT[V08 application token issuer]
+    JWT --> SDK[Go SDK WebRTC test participants]
+    SDK --> RELAY[Test-only loopback signalling relay]
+    RELAY --> LK[LiveKit 1.14.0: revocation off or on]
+    SDK -->|Direct ICE, synthetic RTP and data| LK
+    ADMIN[Test-only RoomService calls] --> LK
+    LK -->|Refreshed JWT captured in memory| RELAY
+    CMP --> LK
+```
+
+`security_test.go` defines the scenario matrix;
+`security_helpers_test.go` owns random rooms, bounded contexts, participant
+cleanup, authentication-rejection assertions and the signalling relay. Both use
+the explicit `livekit_security` build tag. `compose.v09.yaml` and the two
+`deploy/livekit/v09-*.yaml` configurations expose no host ports and do not alter
+the normal `media` service. The runner removes only its isolated services and
+restores its process environment. Five existing transitive modules are marked
+direct in `go.mod` because these tests now import them; versions and the module
+graph are unchanged.
+
+The measured boundary matters for the planned architecture: PostgreSQL device
+claims cannot prevent copied-JWT identity takeover at LiveKit, default revocation
+has a recent-token gap, and room deletion does not revoke room-name authority.
+Explicit participant cutoffs were effective within the running comparison
+server, including after room recreation. On 2026-12-11 the owner accepted limited
+portfolio guarantees: enforce application device claims and fresh-access checks;
+retain permanent business closure with best-effort media disconnection. Copied
+JWT takeover/re-entry and non-durable revocation are accepted limits. V09 is
+complete and its decision gate is resolved; no extra infrastructure is required
+for these guarantees. See
+[ADR 0004](decisions/0004-v09-access-guarantees.md) and the
+[V09 report](report-v09.md). No access endpoint, business state transition,
+production revocation policy, database migration or V10 code is added by V09.
+
 ## Planned product components and trust
 
 ```mermaid
@@ -451,7 +495,7 @@ removal, and meeting end prevent fresh media access according to policy.
 | Organizer ticket | Controlled meeting UI | One organizer/meeting, 60 seconds, one use | Digest and atomic consumption server-side |
 | Guest invitation | Guest UI | One meeting, fixed 24 hours, shared and revocable | Digest server-side |
 | Application session | Controlled meeting UI | One participant/meeting, 24 hours, revocable | Digest server-side; browser memory, optional sessionStorage |
-| LiveKit token | LiveKit browser client | One internal room/identity, explicit grants; target TTL 5 minutes | No application logging; runtime client handling |
+| LiveKit token | LiveKit browser client | One internal room/identity, explicit grants; issuer TTL 5 minutes, server refresh 10 minutes; neither limits established session duration | No application logging; runtime client handling |
 
 Use cryptographically random opaque application credentials and protected
 digests, never plaintext bearer secrets in tables. All credential responses are
@@ -500,8 +544,10 @@ An SDK reconnect of the existing connection is different from a second device
 claim. The application must not issue competing connection credentials while a
 valid active claim exists. A page reload may resume only through its existing
 session and verified stale/owned-claim recovery. Duplicated tabs cannot become
-trusted merely by copying browser storage. Final claim fencing and refresh rules
-are an explicit V09/V10 implementation gate, not a proven feature of this draft.
+trusted merely by copying browser storage. Claim fencing and refresh rules remain
+V10 implementation work. Under the accepted V09 decision, these application
+checks do not prevent direct reuse of a copied media JWT from evicting the first
+connection. This is an accepted portfolio limitation, not an unresolved gate.
 
 ### End and partial failure
 
@@ -510,9 +556,11 @@ meeting to `ending`, persist required cleanup intent, and block new admission,
 tickets, invitation exchanges, and media issuance. Return an honest pending state.
 Call LiveKit outside the transaction, retry persisted work after failures/restart,
 and only mark `ended` after the agreed media policy is satisfied. Repeated end
-requests do not create duplicate operations. Expired/stale media tokens and room
-recreation must be tested; application state alone cannot invalidate an existing
-self-hosted LiveKit credential.
+requests do not create duplicate operations. Under the accepted V09 policy, this
+is permanent business closure with best-effort current-room cleanup; it is not
+strict media-token revocation. Cached JWTs can recreate the media room without
+reopening the business meeting. Failed cleanup remains pending and recoverable;
+application state alone cannot invalidate an existing self-hosted credential.
 
 ### Events and history
 

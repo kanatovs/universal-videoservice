@@ -15,7 +15,10 @@ administration is complete in published commit `21178c2`; see the
 [report](report-v06.md). V07 organizer access and sessions are complete in `df8d0e6`; see the
 [report](report-v07.md). PR #1 was merged into `main` as `a33039a`. V08 local
 LiveKit/adapter implementation is complete in its authorized commit; see
-the [report](report-v08.md). No browser media participation or UI exists. See
+the [report](report-v08.md). V09 experiments are complete; on 2026-12-11 the owner
+accepted limited portfolio guarantees and explicitly requested marking V09
+complete without committing or pushing. See [ADR 0004](decisions/0004-v09-access-guarantees.md)
+and the [report](report-v09.md). No browser media participation or UI exists. See
 [PROJECT.md](../PROJECT.md) for product scope, confirmed behavior, and boundaries.
 
 Execute only a task explicitly requested by the user. This plan is not permission
@@ -23,6 +26,8 @@ to start implementation. Use `PLAN V01`, `IMPLEMENT V01`, `REVIEW V01`,
 `EXPLAIN V01`, and `COMMIT V01` for the normal workflow. Do not automatically
 advance, commit, push, or deploy. A task checkbox is updated only in its authorized
 commit after checks pass. Never create a commit merely to satisfy this list.
+V09's documentation-only completion marking is an explicit owner-authorized
+exception; it does not imply a commit or authorization to start V10.
 
 The current project for this roadmap is Universal Video Conferencing Platform.
 The earlier TaskFlow/LinkPulse/NotifyHub project sequence does not describe this
@@ -205,7 +210,7 @@ event duplication, and partial failures.
     Required checks passed; completion is recorded in the authorized V08 commit.
     No V09 work included.
 
-- [ ] **V09 — Verify self-hosted access and revocation guarantees**
+- [x] **V09 — Verify self-hosted access and revocation guarantees**
   - Scope: reproducible integration experiments for grants, expiry, refreshed
     tokens, reconnect, removal, room deletion/recreation, and duplicate identity.
     Choose and document the supported exclusion/termination guarantees with the
@@ -217,6 +222,16 @@ event duplication, and partial failures.
   - Verification: repeated real media tests, including stale-token reuse.
   - Dependencies: V08.
   - Commit: `test(media): verify self-hosted token and reconnection behavior`.
+  - Implementation: isolated real WebRTC experiments and repeatable runner added;
+    results and unsupported strict guarantees are recorded in
+    [ADR 0004](decisions/0004-v09-access-guarantees.md) and the
+    [V09 report](report-v09.md). Completion: owner accepted limited guarantees
+    on 2026-12-11 and requested this completion marker without commit/push.
+    Application device/access enforcement remains required; strict media
+    revocation and permanent prevention of JWT-driven room recreation are outside
+    the accepted portfolio guarantee. V09's decision gate is resolved. The owner
+    subsequently authorized the V09 commit and push; implementation and decision
+    are included in that focused commit. No V10 work is included.
 
 - [ ] **V10 — Issue organizer media access**
   - Scope: application-session authorization, meeting eligibility, room identity,
@@ -527,8 +542,9 @@ release reproducibility, and operational diagnostics.
    ignored `.tools/`; the root project passed checks. System Go is unchanged.
 3. V03/V11: resolve and pin compatible patches/digests for the selected tools;
    dependency installation belongs to the relevant implementation task.
-4. V09: accept demonstrated self-hosted exclusion guarantees or agree on a
-   task-scoped architectural change; do not weaken requirements silently.
+4. V09 resolved on 2026-12-11: owner accepted limited portfolio guarantees in
+   ADR 0004. Later stages retain application access checks and honest best-effort
+   media cleanup; strict media exclusion/durable revocation is outside scope.
 5. V24/V25: destination policy, event retention, browser session handoff, and
    allowed embedding origins.
 6. V27/V30: cleanup/retention, domain/host availability, proxy choice, and desired

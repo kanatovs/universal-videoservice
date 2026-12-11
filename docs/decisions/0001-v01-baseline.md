@@ -4,6 +4,11 @@
 - Status: accepted; V01 completed and included in initial commit `9757894`
 - Scope: V01 only; no implementation or dependency installation
 
+V09 follow-up, accepted by the owner on 2026-12-11: [ADR 0004](0004-v09-access-guarantees.md)
+qualifies device enforcement at the application boundary and permanent business
+termination with best-effort media disconnection. The original baseline below
+records V01 intent; its V09 guarantee gate is resolved by that later decision.
+
 ## Authority
 
 The owner confirmed the meeting rules and delegated selection of the most

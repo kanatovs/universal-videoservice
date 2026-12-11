@@ -1,6 +1,6 @@
 # Universal Video Conferencing Platform
 
-An independent Go and LiveKit portfolio project. V01 through V08 are complete,
+An independent Go and LiveKit portfolio project. V01 through V09 are complete,
 including project-scoped meetings, organizer access/session exchange and a local
 LiveKit server adapter. Browser media
 participation and the web UI are not implemented.
@@ -311,6 +311,35 @@ To stop only media while keeping PostgreSQL data:
 ```powershell
 docker compose --profile media stop livekit
 ```
+
+## LiveKit access experiments (V09)
+
+V09 adds isolated real WebRTC experiments, not a media-access HTTP endpoint.
+Run only this stage's checks with Docker Desktop and the existing local Go
+toolchain/ignored `.env` credentials:
+
+```powershell
+./scripts/test-livekit-security.ps1
+```
+
+The runner repeats the security matrix twice against two temporary, digest-pinned
+LiveKit servers on the Docker network (revocation off/on), then removes them.
+It uses no PostgreSQL, browser, microphone, new image type, Redis or host ports.
+The normal `media` profile is unchanged. A Linux test binary avoids the observed
+Windows SDK/loopback ICE failure; host/browser connectivity is still unverified.
+
+Measured limitations: copied JWTs replace an existing connection with the same
+identity; default removal can leave recent tokens reusable even with revocation
+enabled; `DeleteRoom` allows old JWTs to recreate the same room name. An explicit
+participant cutoff rejects captured original/refreshed JWTs within the running
+revocation-enabled server. On 2026-12-11 the owner accepted limited portfolio
+guarantees: later application APIs must reject competing device claims and new
+access after exclusion/end; media disconnection is best effort, cached JWT reuse
+remains possible, and durable revocation is not promised. Business meeting end
+remains permanent. V09 is complete and included in its authorized commit;
+V10 is not started.
+See [ADR 0004](docs/decisions/0004-v09-access-guarantees.md) for the accepted
+decision, matrix and reproduction details, and the [V09 report](docs/report-v09.md).
 
 ## Run
 
