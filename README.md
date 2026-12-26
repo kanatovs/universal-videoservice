@@ -17,6 +17,8 @@ meetings through a REST API. The service owns projects, meetings and access rule
 - **Meetings:** create and retrieve meetings that are visible only to their project.
 - **Organizer access:** a single-use 60-second ticket is exchanged for a 24-hour
   session. Consuming the ticket and creating the session is one transaction.
+- **Media access:** the organizer receives a five-minute LiveKit token for one
+  meeting. A second tab or device is refused while the first one is active.
 - **LiveKit adapter:** room management, room-scoped tokens and a readiness probe
   that checks real credentials.
 - **Operations:** JSON logs, health and readiness probes, request deadlines and
@@ -34,7 +36,7 @@ flowchart LR
     Client[Client application backend] -->|API key| API[Go API]
     Organizer[Organizer] -->|ticket, then session| API
     API --> DB[(PostgreSQL)]
-    API -->|rooms and readiness| LK[LiveKit]
+    API -->|rooms and presence| LK[LiveKit]
 ```
 
 HTTP handlers call domain services, which use PostgreSQL stores through `pgx`.
@@ -53,6 +55,7 @@ Details are in the [architecture document](docs/architecture.md).
 | `POST /v1/meetings/{meeting_id}/organizer-access` | Project API key | Issue an organizer ticket |
 | `POST /v1/access/organizer/exchange` | Ticket | Exchange a ticket for a session |
 | `GET /v1/session` | Session token | Current participant and meeting |
+| `POST /v1/session/media-access` | Session token | Issue a LiveKit token |
 
 The [OpenAPI document](api/openapi.yaml) also contains drafts of planned routes.
 

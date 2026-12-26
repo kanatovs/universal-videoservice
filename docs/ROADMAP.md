@@ -233,7 +233,7 @@ event duplication, and partial failures.
     subsequently authorized the V09 commit and push; implementation and decision
     are included in that focused commit. No V10 work is included.
 
-- [ ] **V10 — Issue organizer media access**
+- [x] **V10 — Issue organizer media access** ([ADR 0005](decisions/0005-v10-media-claims.md))
   - Scope: application-session authorization, meeting eligibility, room identity,
     organizer participant identity, and limited media-token issuance. Browser
     moderation still goes through application authorization.

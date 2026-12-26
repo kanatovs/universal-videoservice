@@ -57,7 +57,7 @@ func TestOrganizerAccessIntegration(t *testing.T) {
 	store := postgres.NewAccessStore(pool)
 	service := access.NewService(store)
 	authenticator := project.NewAuthenticator(postgres.NewProjectStore(pool))
-	server := httptest.NewServer(httpapi.NewHandler(pool.Ping, authenticator.Authenticate, meetings, service, nil))
+	server := httptest.NewServer(httpapi.NewHandler(pool.Ping, authenticator.Authenticate, meetings, service, nil, nil))
 	t.Cleanup(server.Close)
 	client := &http.Client{Transport: &http.Transport{Proxy: nil}, Timeout: 5 * time.Second}
 	t.Cleanup(client.CloseIdleConnections)
@@ -288,7 +288,7 @@ func TestOrganizerAccessIntegration(t *testing.T) {
 	if err := pool.QueryRow(ctx, "SELECT count(*) FROM app.participants WHERE meeting_id=$1 AND role='organizer'", room.ID).Scan(&count); err != nil || count != 1 {
 		t.Fatal("meeting does not have exactly one organizer")
 	}
-	goose(t, databaseURL, "down")
+	goose(t, databaseURL, "down-to", "3")
 	request(http.MethodGet, "/v1/session", "", finalSession, 503)
 	goose(t, databaseURL, "up")
 	request(http.MethodGet, "/v1/session", "", finalSession, 401)

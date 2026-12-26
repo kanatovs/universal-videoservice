@@ -135,7 +135,7 @@ func (s *AccessStore) ExchangeOrganizerTicket(ctx context.Context, ticket, sessi
 	if err != nil {
 		return access.SessionState{}, accessError(err)
 	}
-	result, err := loadSessionState(ctx, tx, projectID, meetingID, participantID, expiresAt)
+	result, err := loadSessionState(ctx, tx, session.ID, projectID, meetingID, participantID, expiresAt)
 	if err != nil {
 		return access.SessionState{}, err
 	}
@@ -163,15 +163,15 @@ func (s *AccessStore) ReadSession(ctx context.Context, session access.Credential
 	if !matchesAccessDigest(session.Digest, stored) || !valid {
 		return access.SessionState{}, access.ErrUnauthorized
 	}
-	return loadSessionState(ctx, s.pool, projectID, meetingID, participantID, expiresAt)
+	return loadSessionState(ctx, s.pool, session.ID, projectID, meetingID, participantID, expiresAt)
 }
 
 type accessQuerier interface {
 	QueryRow(context.Context, string, ...any) pgx.Row
 }
 
-func loadSessionState(ctx context.Context, query accessQuerier, projectID, meetingID, participantID string, expiresAt time.Time) (access.SessionState, error) {
-	result := access.SessionState{ProjectID: projectID, ExpiresAt: expiresAt}
+func loadSessionState(ctx context.Context, query accessQuerier, sessionID, projectID, meetingID, participantID string, expiresAt time.Time) (access.SessionState, error) {
+	result := access.SessionState{SessionID: sessionID, ProjectID: projectID, ExpiresAt: expiresAt}
 	err := query.QueryRow(ctx, `SELECT p.id,p.meeting_id,p.display_name,p.role,p.admission,
 		m.id,m.project_id,m.title,m.state,m.created_at,m.activated_at,m.ended_at
 		FROM app.participants p JOIN app.meetings m ON m.project_id=p.project_id AND m.id=p.meeting_id

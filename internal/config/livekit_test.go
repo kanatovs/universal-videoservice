@@ -43,3 +43,28 @@ func TestLiveKitRejectsUnsafeOriginsAndCredentials(t *testing.T) {
 		}
 	}
 }
+
+func TestLiveKitBrowserURL(t *testing.T) {
+	valid := LiveKit{URL: "http://127.0.0.1:7880", APIKey: "synthetic-key", APISecret: strings.Repeat("a", 64)}
+	if got := valid.BrowserURL(); got != "ws://127.0.0.1:7880" {
+		t.Fatalf("derived browser URL = %q", got)
+	}
+	secure := valid
+	secure.URL = "https://media.example"
+	if got := secure.BrowserURL(); got != "wss://media.example" {
+		t.Fatalf("derived secure browser URL = %q", got)
+	}
+	valid.PublicURL = "wss://media.example"
+	if valid.Validate() != nil || valid.BrowserURL() != "wss://media.example" {
+		t.Fatal("explicit public URL was not used")
+	}
+	for _, value := range []string{"https://media.example", "wss://user:private-value@media.example", "wss://media.example/path", "wss://media.example?token=private-value"} {
+		valid.PublicURL = value
+		if err := valid.Validate(); err == nil || strings.Contains(err.Error(), "private-value") {
+			t.Fatal("invalid public URL was accepted or exposed")
+		}
+	}
+	if (LiveKit{PublicURL: "wss://media.example"}).Validate() == nil {
+		t.Fatal("public URL alone enabled partial configuration")
+	}
+}

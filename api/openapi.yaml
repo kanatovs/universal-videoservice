@@ -3,7 +3,7 @@
   "info": {
     "title": "Universal Video Conferencing Platform API",
     "version": "0.1.0-draft",
-    "description": "Implemented through V07, with V08 authenticated LiveKit readiness implemented. Existing project/meeting/access routes are implemented. GET /readyz/media independently checks optional configured LiveKit credentials/connectivity. Media token issuance over HTTP, browser connections and other draft operations remain unimplemented."
+    "description": "Implemented through V10. Existing project, meeting, organizer access and session routes and POST /v1/session/media-access are implemented. GET /readyz/media independently checks optional configured LiveKit credentials/connectivity. Guest, admission, termination and other draft operations remain unimplemented."
   },
   "servers": [
     {
@@ -1227,7 +1227,7 @@
       "post": {
         "operationId": "createMediaAccess",
         "summary": "Request scoped media connection credentials",
-        "description": "Organizer may initially connect in created; admitted guests require active. Deny waiting/rejected/removed participants and ending/ended meetings. Admitted reconnect does not require organizer presence. Enforce verified connection ownership; V09/V10 must finalize lease/retry semantics before implementation. A request ID is not proof of ownership.",
+        "description": "Organizer may connect in created; admitted participants require active. Waiting, rejected and removed participants receive 403; ending and ended meetings receive 409. One connection attempt owns a participant's media access. A competing attempt receives 409 device_active with Retry-After while the owner is connecting or present in LiveKit. 503 is returned when presence or the media room cannot be confirmed. This operation does not activate the meeting.",
         "security": [
           {
             "ParticipantSession": []
@@ -2284,7 +2284,7 @@
             "type": "string",
             "minLength": 16,
             "maxLength": 128,
-            "description": "Fresh random identifier for this UI connection attempt; not an authorization credential. Claim fencing is finalized at V09/V10."
+            "description": "Random identifier generated once per page load and kept in memory; not an authorization credential. Letters, digits, underscore and hyphen only. Repeat it to retry the same attempt."
           }
         }
       },
@@ -2385,12 +2385,11 @@
     }
   },
   "x-roadmap-task": "V01",
-  "x-implementation-status": "livekit-adapter-v08",
+  "x-implementation-status": "media-access-v10",
   "x-deferred-contracts": [
     "History pagination payloads (V23)",
     "Moderation operations and guarantees (V20/V09)",
     "LiveKit webhook ingress signature contract (V13)",
-    "Connection claim renewal and reconnect ownership (V09/V10)",
     "Outgoing integration event envelopes and destinations (V24)",
     "Cross-site iframe handoff and messages (V25)"
   ]

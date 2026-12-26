@@ -51,6 +51,7 @@ type Participant struct {
 }
 
 type SessionState struct {
+	SessionID   string
 	ProjectID   string
 	Participant Participant
 	Meeting     meeting.Meeting
