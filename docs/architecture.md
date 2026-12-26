@@ -72,8 +72,9 @@ flowchart LR
 
 Runtime scope is one Go process, dedicated PostgreSQL, and an optional single
 LiveKit node under the Compose media profile.
-Goose is a separate manually invoked tool, not part of server startup. There is
-no frontend, browser media participation or webhook processing yet. The separate
+Goose is a separate manually invoked tool, not part of server startup. The web
+client in `web/` is a separate Vite application that uses only the public HTTP API
+and LiveKit. There is no webhook processing yet. The separate
 administrative CLI is a short-lived trusted local process.
 The server and each CLI invocation own different pool instances; shared nodes
 in this diagram represent package implementations, not shared process memory.

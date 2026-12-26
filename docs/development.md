@@ -286,8 +286,8 @@ remain independent of media availability. Removing all three media variables
 from the Go process disables integration; a partial configuration is rejected.
 
 Ports 7880/TCP, 7881/TCP and 7882/UDP are bound to loopback. The tracked local
-configuration advertises 127.0.0.1, for clients on this host only. No browser
-audio/video, cross-device access, TURN, TLS or revocation guarantee is verified
+configuration advertises 127.0.0.1, for clients on this host only. No
+cross-device access, TURN, TLS or revocation guarantee is verified
 by this stage. The internal adapter can create/read/delete rooms and sign a
 five-minute room-scoped token with explicit permissions. See the
 [V08 decision](decisions/0003-v08-livekit.md) and
@@ -314,6 +314,52 @@ attempt ID is a retry. Another attempt ID returns 409 `device_active` with
 `Retry-After` while the first attempt is connecting or present in LiveKit. See
 [ADR 0005](decisions/0005-v10-media-claims.md) for the rules and their limits.
 Without LiveKit configuration this route returns 503 `media_unavailable`.
+
+## Join from the browser
+
+Requires Node.js 24, applied migrations, the running `media` profile and the Go
+server started with the LiveKit variables, as described above. Start the web client
+in another terminal:
+
+```powershell
+cd web
+npm ci
+npm run dev
+```
+
+Then, from the repository root, create a meeting and open it as the organizer:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/open-meeting.ps1
+```
+
+On first use the script creates a "Local demo" project and saves its API key in
+ignored `.tools/demo-api-key`. Every run creates a new meeting. The link works once,
+for 60 seconds; after that, reloading the same tab resumes the session.
+
+Vite serves the UI on `127.0.0.1:5173` and forwards `/v1` to `127.0.0.1:8080`. If
+port 8080 is taken, start the server with another `HTTP_ADDR`, set `API_URL` for
+`npm run dev`, and pass `-ApiUrl` to the script, for example
+`http://127.0.0.1:18080`.
+
+How the client treats credentials:
+
+- The ticket arrives in the URL fragment and is removed from the address at once.
+- The session token stays in `sessionStorage` of the tab until it expires or the
+  user chooses Finish. LiveKit tokens stay in memory.
+- The connection attempt ID stays in memory, so a duplicated tab is refused while
+  the first is in the call. A reload within 20 seconds of joining also waits for
+  that window; the client retries automatically.
+- LiveKit components save the device choices and the displayed name in
+  `localStorage`. No credentials are stored there.
+
+`localhost` and `127.0.0.1` may use a camera without HTTPS. Other devices cannot
+join this setup: LiveKit advertises `127.0.0.1` and browsers require HTTPS.
+
+Checked on 2026-12-27 in Edge on Windows with a synthetic camera: preview, two-way
+audio and video with a second test participant, leaving, a competing tab, reload,
+a used link and blocked devices. Real devices, Chrome and screen sharing were not
+checked.
 
 ## LiveKit access experiments (V09)
 
@@ -421,6 +467,17 @@ closes unfinished HTTP connections and reports a timeout. Long-lived streaming
 will require revisiting these limits in its own task.
 
 ## Verify
+
+Web client, from `web/`:
+
+```powershell
+npm run typecheck
+npm run lint
+npm test -- --run
+npm run build
+```
+
+Backend, from the repository root:
 
 ```powershell
 gofmt -l ./cmd ./internal
