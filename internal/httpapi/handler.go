@@ -10,7 +10,7 @@ import (
 	"github.com/kanatovs/universal-videoservice/internal/project"
 )
 
-func NewHandler(checkReadiness func(context.Context) error, authenticate func(context.Context, string) (project.Project, error), meetings *meeting.Service, sessions *access.Service, checkMedia func(context.Context) error) http.Handler {
+func NewHandler(checkReadiness func(context.Context) error, authenticate func(context.Context, string) (project.Project, error), meetings *meeting.Service, sessions *access.Service, checkMedia func(context.Context) error, mediaAccess *access.MediaService) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", health)
 	mux.HandleFunc("GET /readyz/media", mediaReadiness(checkMedia))
@@ -34,6 +34,7 @@ func NewHandler(checkReadiness func(context.Context) error, authenticate func(co
 	mux.Handle("POST /v1/meetings/{meeting_id}/organizer-access", RequireProject(authenticate, http.HandlerFunc(accessRoutes.issueOrganizer)))
 	mux.HandleFunc("POST /v1/access/organizer/exchange", accessRoutes.exchangeOrganizer)
 	mux.Handle("GET /v1/session", RequireSession(sessions, http.HandlerFunc(currentSession)))
+	mux.Handle("POST /v1/session/media-access", RequireSession(sessions, issueMediaAccess(mediaAccess)))
 	return mux
 }
 

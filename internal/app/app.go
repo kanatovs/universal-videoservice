@@ -34,8 +34,10 @@ func Run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	defer pool.Close()
 	authenticator := project.NewAuthenticator(postgres.NewProjectStore(pool))
 	meetings := meeting.NewService(postgres.NewMeetingStore(pool))
-	sessions := access.NewService(postgres.NewAccessStore(pool))
+	accessStore := postgres.NewAccessStore(pool)
+	sessions := access.NewService(accessStore)
 	var checkMedia func(context.Context) error
+	var mediaAccess *access.MediaService
 	if cfg.LiveKit.Enabled() {
 		client, err := medialivekit.New(cfg.LiveKit)
 		if err != nil {
@@ -43,9 +45,10 @@ func Run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 			return err
 		}
 		checkMedia = client.Check
+		mediaAccess = access.NewMediaService(accessStore, client, cfg.LiveKit.BrowserURL())
 	}
 	server := &http.Server{
-		Handler:           httpapi.NewHandler(pool.Ping, authenticator.Authenticate, meetings, sessions, checkMedia),
+		Handler:           httpapi.NewHandler(pool.Ping, authenticator.Authenticate, meetings, sessions, checkMedia, mediaAccess),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      15 * time.Second,

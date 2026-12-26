@@ -75,7 +75,8 @@ Migration `00001_create_app_schema.sql` creates the `app` namespace. Migration
 Migration `00003_create_meetings.sql` adds project-scoped meeting metadata and
 lifecycle constraints. Migration `00004_create_organizer_access.sql` adds organizer
 participants, single-use tickets and participant sessions with scoped foreign
-keys. Repeating `up` does not reapply a migration.
+keys. Migration `00005_create_media_claims.sql` adds media connection ownership.
+Repeating `up` does not reapply a migration.
 Migrations never run automatically on server startup. Rollback is a manual
 operation and is exercised only on isolated scratch databases in tests; the
 initial rollback intentionally has no `CASCADE`.
@@ -164,7 +165,7 @@ expiry feature were added. `/healthz` and `/readyz` remain public.
 
 ## Create and retrieve a meeting
 
-Apply all four migrations before using the current API. With the server running
+Apply all migrations before using the current API. With the server running
 and `$issued.api_key` captured as above:
 
 ```powershell
@@ -288,8 +289,7 @@ Ports 7880/TCP, 7881/TCP and 7882/UDP are bound to loopback. The tracked local
 configuration advertises 127.0.0.1, for clients on this host only. No browser
 audio/video, cross-device access, TURN, TLS or revocation guarantee is verified
 by this stage. The internal adapter can create/read/delete rooms and sign a
-five-minute room-scoped token with explicit permissions; no HTTP media-token
-endpoint or business-meeting activation was introduced. See the
+five-minute room-scoped token with explicit permissions. See the
 [V08 decision](decisions/0003-v08-livekit.md) and
 [V08 report](report-v08.md).
 
@@ -298,6 +298,22 @@ To stop only media while keeping PostgreSQL data:
 ```powershell
 docker compose --profile media stop livekit
 ```
+
+## Request media access (V10)
+
+With LiveKit configured and `$session` captured as above:
+
+```powershell
+$attempt = [guid]::NewGuid().ToString('N')
+$media = Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8080/v1/session/media-access -Headers @{ Authorization = "Bearer $($session.session_token)" } -ContentType 'application/json' -Body (@{ connection_attempt_id = $attempt } | ConvertTo-Json -Compress)
+$media | Select-Object server_url, expires_at, participant_id
+```
+
+The response also contains `token`; do not print or log it. Repeating the same
+attempt ID is a retry. Another attempt ID returns 409 `device_active` with
+`Retry-After` while the first attempt is connecting or present in LiveKit. See
+[ADR 0005](decisions/0005-v10-media-claims.md) for the rules and their limits.
+Without LiveKit configuration this route returns 503 `media_unavailable`.
 
 ## LiveKit access experiments (V09)
 
@@ -393,6 +409,7 @@ service; the Go process reads only its own environment.
 | `POSTGRES_PASSWORD` | Required | Compose initialization password; never committed |
 | `POSTGRES_PORT` | `15432` | Published loopback port |
 | `LIVEKIT_URL` | Unset, disabled | HTTP(S) origin without credentials, path, query or fragment |
+| `LIVEKIT_PUBLIC_URL` | `LIVEKIT_URL` with `ws`/`wss` | WS(S) origin returned to browsers |
 | `LIVEKIT_API_KEY` | Unset | Independent LiveKit key, 1–128 letters/digits/underscore/hyphen |
 | `LIVEKIT_API_SECRET` | Unset | Independent LiveKit secret, 32–256 letters/digits/underscore/hyphen |
 
@@ -425,8 +442,7 @@ $env:TEST_LIVEKIT_API_SECRET = $env:LIVEKIT_API_SECRET
 $env:GOOSE_BIN = (Resolve-Path .tools/bin/goose.exe).Path
 go build -o .tools/admin-v04.exe ./cmd/admin
 $env:ADMIN_BIN = (Resolve-Path .tools/admin-v04.exe).Path
-go test -tags=integration -count=1 -timeout=120s ./internal/postgres
-# Full integration suite also requires the running media profile:
+# Requires both PostgreSQL and the running media profile:
 go test -race -tags=integration -count=1 -timeout=120s ./...
 ```
 
@@ -440,6 +456,8 @@ initial metadata, SQL constraints and migration 3 rollback/reapplication.
 Access checks cover real ticket/session exchange, cross-project and role boundaries,
 last-ticket replacement, expiry/revocation, concurrent issuance/consumption,
 transaction rollback on failed persistence and migration 4 down/up.
+Media access checks use a real room: token issuance and join, a competing tab,
+concurrent takeover, a revoked session and a closed meeting.
 Media integration requires explicit `TEST_LIVEKIT_*` settings and exercises the
 real authenticated RoomService, a random test-owned room, incorrect credentials,
 an unavailable endpoint and the application's media probe. It removes only its
@@ -474,12 +492,13 @@ broker was added.
 - [V07 completion report](report-v07.md)
 - [V08 local media decision](decisions/0003-v08-livekit.md)
 - [V08 implementation report](report-v08.md)
+- [V10 media claims decision](decisions/0005-v10-media-claims.md)
 - [Organizer access and browser handoff](access-v07.md)
 - [Roadmap](ROADMAP.md)
 - [V02 verification](verification-v02.md): historical foundation checks.
 - [API contract/draft](../api/openapi.yaml): health/readiness, current-project
   authentication, meeting creation/retrieval, organizer access/session routes and
-  the media probe are implemented; other operations remain design drafts.
+  the media probe and media access are implemented; other operations remain design drafts.
 
 No license has been selected. The local superuser setup is for development, not
 production deployment or a production security guarantee.

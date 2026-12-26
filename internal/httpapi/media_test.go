@@ -27,7 +27,7 @@ func TestMediaProbeClassifiesFailuresWithoutBlockingCoreAPI(t *testing.T) {
 				t.Error("media readiness has no bounded request context")
 			}
 			return tc.err
-		})
+		}, nil)
 		w := httptest.NewRecorder()
 		handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/readyz/media", nil))
 		if w.Code != tc.status || w.Body.String() != tc.body || w.Header().Get("Cache-Control") != "no-store" {
@@ -42,7 +42,7 @@ func TestMediaProbeClassifiesFailuresWithoutBlockingCoreAPI(t *testing.T) {
 		}
 	}
 	w := httptest.NewRecorder()
-	NewHandler(nil, nil, nil, nil, nil).ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/readyz/media", nil))
+	NewHandler(nil, nil, nil, nil, nil, nil).ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/readyz/media", nil))
 	if w.Code != 503 || w.Body.String() != "{\"status\":\"unavailable\",\"reason\":\"not_configured\"}\n" {
 		t.Fatal("disabled media integration was reported as ready")
 	}

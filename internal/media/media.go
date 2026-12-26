@@ -1,6 +1,12 @@
 package media
 
-import "errors"
+import (
+	"errors"
+	"time"
+)
+
+// JoinTokenLifetime bounds when an issued join token can first be used.
+const JoinTokenLifetime = 5 * time.Minute
 
 var (
 	ErrInvalidInput   = errors.New("invalid media input")

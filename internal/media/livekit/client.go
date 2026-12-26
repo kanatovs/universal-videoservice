@@ -18,7 +18,7 @@ import (
 	"github.com/kanatovs/universal-videoservice/internal/media"
 )
 
-const JoinTokenLifetime = 5 * time.Minute
+const JoinTokenLifetime = media.JoinTokenLifetime
 
 type Client struct {
 	rooms *lksdk.RoomServiceClient
@@ -80,7 +80,23 @@ func (c *Client) DeleteRoom(ctx context.Context, name string) error {
 	return operationError(ctx, err)
 }
 
-// IssueJoinToken only signs an internal grant; application authorization belongs to V10.
+// ParticipantPresent reports whether an identity is in the room, connecting included.
+func (c *Client) ParticipantPresent(ctx context.Context, room, identity string) (bool, error) {
+	if !validID(room) || !validID(identity) {
+		return false, media.ErrInvalidInput
+	}
+	ctx, cancel := operationContext(ctx)
+	defer cancel()
+	participant, err := c.rooms.GetParticipant(ctx, &lk.RoomParticipantIdentity{Room: room, Identity: identity})
+	if err := operationError(ctx, err); errors.Is(err, media.ErrNotFound) {
+		return false, nil
+	} else if err != nil {
+		return false, err
+	}
+	return participant.State != lk.ParticipantInfo_DISCONNECTED, nil
+}
+
+// IssueJoinToken only signs a grant. access.MediaService authorizes it first.
 func (c *Client) IssueJoinToken(grant media.JoinGrant) (string, error) {
 	if !validID(grant.Room) || !validID(grant.Identity) || !validName(grant.DisplayName) {
 		return "", media.ErrInvalidInput

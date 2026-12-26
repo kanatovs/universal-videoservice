@@ -17,7 +17,8 @@ its measured limitations and accepted portfolio guarantee decision are in
 [OpenAPI draft](../api/openapi.yaml) describes the initial HTTP boundary; only
 `GET /healthz`, PostgreSQL-backed `GET /readyz`, protected `GET /v1/project`,
 `POST /v1/meetings`, `GET /v1/meetings/{meeting_id}`, organizer access issuance/
-exchange, `GET /v1/session` and independent `GET /readyz/media` currently exist. All paths are relative to the
+exchange, `GET /v1/session`, `POST /v1/session/media-access` and independent
+`GET /readyz/media` currently exist. All paths are relative to the
 service origin. Current startup and checks are documented in [README](../README.md).
 
 The [V03 storage decision](decisions/0002-v03-postgresql.md) records pool ownership,
@@ -72,8 +73,7 @@ flowchart LR
 Runtime scope is one Go process, dedicated PostgreSQL, and an optional single
 LiveKit node under the Compose media profile.
 Goose is a separate manually invoked tool, not part of server startup. There is
-no frontend, browser media participation, business media-access API or webhook
-processing yet. The separate
+no frontend, browser media participation or webhook processing yet. The separate
 administrative CLI is a short-lived trusted local process.
 The server and each CLI invocation own different pool instances; shared nodes
 in this diagram represent package implementations, not shared process memory.
@@ -544,10 +544,10 @@ An SDK reconnect of the existing connection is different from a second device
 claim. The application must not issue competing connection credentials while a
 valid active claim exists. A page reload may resume only through its existing
 session and verified stale/owned-claim recovery. Duplicated tabs cannot become
-trusted merely by copying browser storage. Claim fencing and refresh rules remain
-V10 implementation work. Under the accepted V09 decision, these application
-checks do not prevent direct reuse of a copied media JWT from evicting the first
-connection. This is an accepted portfolio limitation, not an unresolved gate.
+trusted merely by copying browser storage. Claim and takeover rules are
+defined by [ADR 0005](decisions/0005-v10-media-claims.md). Under the accepted V09
+decision, these application checks do not prevent direct reuse of a copied media
+JWT from evicting the first connection. This is an accepted portfolio limitation, not an unresolved gate.
 
 ### End and partial failure
 
