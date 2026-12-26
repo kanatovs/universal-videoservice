@@ -1,400 +1,106 @@
 # Universal Video Conferencing Platform
 
-An independent Go and LiveKit portfolio project. V01 through V07 are complete,
-including project-scoped meetings, organizer access exchange and participant
-sessions. LiveKit, media participation and the web UI are not implemented.
+[![CI](https://github.com/kanatovs/universal-videoservice/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/kanatovs/universal-videoservice/actions/workflows/ci.yml)
 
-## Prerequisites
+A self-hosted backend, written in Go, that lets other applications add video
+meetings through a REST API. The service owns projects, meetings and access rules;
+[LiveKit](https://livekit.io/) handles the media.
 
-- Go 1.27.5, pinned in `go.mod`.
-- Docker Desktop with its Linux engine and Docker Compose.
-- PostgreSQL 18.7, started by the pinned Compose service below.
-- Goose v3.30.2 CLI for explicit SQL migrations.
+> **Status: in development.** The backend API and the LiveKit server adapter work
+> locally. Joining a call from a browser and the web UI are not implemented yet.
+> See the [roadmap](docs/ROADMAP.md).
 
-The development machine has verified Go 1.27.5 in ignored
-`.tools/go1.27.5/go`; the system Go installation was not modified. In PowerShell,
-from the repository root:
+## What works today
 
-```powershell
-$env:Path = "$PWD\.tools\go1.27.5\go\bin;$env:Path"
-$env:GOTOOLCHAIN = 'local'
-go version
+- **Project isolation:** each client application has its own project and API keys.
+  Keys can be revoked, and only their SHA-256 digests are stored.
+- **Meetings:** create and retrieve meetings that are visible only to their project.
+- **Organizer access:** a single-use 60-second ticket is exchanged for a 24-hour
+  session. Consuming the ticket and creating the session is one transaction.
+- **LiveKit adapter:** room management, room-scoped tokens and a readiness probe
+  that checks real credentials.
+- **Operations:** JSON logs, health and readiness probes, request deadlines and
+  graceful shutdown.
+
+## Stack
+
+Go · `net/http` · PostgreSQL 18 · pgx (no ORM) · Goose migrations · LiveKit ·
+Docker Compose · OpenAPI · GitHub Actions
+
+## How it fits together
+
+```mermaid
+flowchart LR
+    Client[Client application backend] -->|API key| API[Go API]
+    Organizer[Organizer] -->|ticket, then session| API
+    API --> DB[(PostgreSQL)]
+    API -->|rooms and readiness| LK[LiveKit]
 ```
 
-On another machine install Go 1.27.5 from [the official distribution](https://go.dev/dl/)
-and verify its checksum. `GOTOOLCHAIN=local` prevents implicit toolchain downloads.
-The local `.tools/` installation is not committed.
+HTTP handlers call domain services, which use PostgreSQL stores through `pgx`.
+Details are in the [architecture document](docs/architecture.md).
 
-## Start PostgreSQL
+## API
 
-```powershell
-if (-not (Test-Path .env)) { Copy-Item .env.example .env }
-```
+| Method and path | Credential | Purpose |
+| --- | --- | --- |
+| `GET /healthz` | None | Process liveness |
+| `GET /readyz` | None | PostgreSQL readiness |
+| `GET /readyz/media` | None | LiveKit readiness |
+| `GET /v1/project` | Project API key | Current project |
+| `POST /v1/meetings` | Project API key | Create a meeting |
+| `GET /v1/meetings/{meeting_id}` | Project API key | Retrieve a meeting |
+| `POST /v1/meetings/{meeting_id}/organizer-access` | Project API key | Issue an organizer ticket |
+| `POST /v1/access/organizer/exchange` | Ticket | Exchange a ticket for a session |
+| `GET /v1/session` | Session token | Current participant and meeting |
 
-Use your own local password in the ignored `.env`, updating both
-`POSTGRES_PASSWORD` and `DATABASE_URL` consistently. The committed values are
-synthetic examples, not production credentials. An existing `.env` must not be
-overwritten. During V03 verification a local file with generated credentials was
-created; those values were not printed or committed.
+The [OpenAPI document](api/openapi.yaml) also contains drafts of planned routes.
 
-```powershell
-docker compose config --quiet
+## Quick start
+
+Requires Go 1.27.5 and Docker with Compose. In Bash:
+
+```bash
+cp .env.example .env    # local example values only
 docker compose up -d --wait postgres
-```
 
-The service binds only `127.0.0.1:15432` by default. PostgreSQL 18 stores data in
-named volume `universal-videoservice_postgres_data`, mounted at
-`/var/lib/postgresql`. The image patch and OCI digest are pinned in `compose.yaml`.
-Changing `POSTGRES_PORT` also requires changing the URL port. Changing init
-credentials does not rewrite credentials inside an already initialized volume.
-
-## Apply migrations
-
-Install the pinned standalone migration tool in the ignored local tool directory:
-
-```powershell
-$env:GOBIN = "$PWD\.tools\bin"
-go install -tags 'no_clickhouse no_libsql no_mysql no_mssql no_sqlite3 no_vertica no_ydb' github.com/pressly/goose/v3/cmd/goose@v3.30.2
-$env:Path = "$PWD\.tools\bin;$env:Path"
-goose -version
-```
-
-This excludes unneeded database drivers. Goose is an operations/development CLI,
-not a dependency linked into the server. The server uses `pgx/v5` v5.13.0.
-
-The Go server reads process environment variables, not `.env`. For the simple
-unquoted single-line format in `.env.example`, load only its URL into this terminal
-without printing it:
-
-```powershell
-$env:DATABASE_URL = ((Get-Content .env | Where-Object { $_ -like 'DATABASE_URL=*' }) -split '=', 2)[1]
-$env:GOOSE_DRIVER = 'postgres'
-$env:GOOSE_DBSTRING = $env:DATABASE_URL
-goose -env none -dir migrations up
-goose -env none -dir migrations status
-```
-
-Do not put real connection credentials in command arguments or logs. Keep URLs
-properly percent-encoded when passwords contain reserved URL characters.
-The URL must use `postgres://` or `postgresql://`, an explicit host and database.
-`sslmode=disable` is for this loopback-only local setup; use appropriate TLS for
-external database connections.
-
-Migration `00001_create_app_schema.sql` creates the `app` namespace. Migration
-`00002_create_projects_and_api_keys.sql` adds projects and API-key metadata with
-32-byte secret digests. Goose records applied versions in its own metadata table.
-Migration `00003_create_meetings.sql` adds project-scoped meeting metadata and
-lifecycle constraints. Migration `00004_create_organizer_access.sql` adds organizer
-participants, single-use tickets and participant sessions with scoped foreign
-keys. Repeating `up` does not reapply a migration.
-Migrations never run automatically on server startup. Rollback is a manual
-operation and is exercised only on isolated scratch databases in tests; the
-initial rollback intentionally has no `CASCADE`.
-
-## Local project and API-key administration
-
-Apply migrations and set `DATABASE_URL` as above. The command is for a trusted
-local database operator; it does not expose a public admin API. It reads only
-database configuration, so HTTP address/log-level settings do not affect it.
-
-```powershell
+export DATABASE_URL="$(grep '^DATABASE_URL=' .env | cut -d= -f2-)"
+go run github.com/pressly/goose/v3/cmd/goose@v3.30.2 -env none -dir migrations postgres "$DATABASE_URL" up
 go run ./cmd/admin project create --name "Demo platform"
-```
-
-Use the returned project ID for key creation:
-
-```powershell
-go run ./cmd/admin key create --project-id "prj_<32 lowercase hex characters>" --name "Backend integration"
-```
-
-Replace the placeholder with the actual ID. Successful commands emit one JSON
-object on stdout. Key creation returns public metadata plus `api_key` exactly
-once; save that field securely. There is no secret retrieval command. Never use
-API keys or passwords as names, copy them into logs, or commit captured output.
-
-Revoke by project ID and the public key ID, not by passing the secret:
-
-```powershell
-go run ./cmd/admin key revoke --project-id "prj_<32 lowercase hex characters>" --key-id "key_<32 lowercase hex characters>"
-```
-
-Revocation returns metadata including `revoked_at` and no secret. Repeating the
-same revocation preserves its original timestamp. A key ID belonging to another
-project is reported as not found and is not changed. A project can have multiple
-keys, and revoking one does not revoke the others. Names are trimmed, limited to
-100 Unicode characters, and reject control characters; names need not be unique.
-
-The token format is `key_<32 lowercase hex characters>.<64 lowercase hex characters>`.
-The secret is 32 cryptographically random bytes; the database stores only a SHA-256
-digest of the full token. Project/key IDs use independent random 16-byte values.
-API keys have no automatic expiry initially; revocation is explicit. HTTP
-authentication checks this stored state on each request without a cache.
-
-Each command has a ten-second operation deadline and closes its pool. Exit codes
-are 0 for success/help, 2 for command syntax errors, and 1 for other failures.
-Errors go to stderr without raw SQL, URLs, or secret values. If the database write
-succeeds but stdout fails, the operation may have completed; an issued secret is
-not recoverable. Do not blindly retry ambiguous creation failures.
-
-## Authenticate a backend request
-
-`GET /v1/project` returns the project resolved from an active project API key:
-`id`, `name`, and UTC `created_at`. It does not accept a project selector. A caller
-cannot override ownership with `X-Project-ID`, a `project_id` query value, or a
-client-provided role. Those project selectors are ignored.
-
-After starting the server, use an existing project ID in `$projectID` and capture
-the one-time issuance result without printing its secret:
-
-```powershell
-$issued = go run ./cmd/admin key create --project-id $projectID --name "Backend" | ConvertFrom-Json
-Invoke-RestMethod -Method Get -Uri http://127.0.0.1:8080/v1/project -Headers @{ Authorization = "Bearer $($issued.api_key)" }
-```
-
-Project API keys belong in the integrating backend, not a browser. Only the
-Authorization bearer header is accepted; URL/body credentials are not used.
-Use HTTPS outside loopback development. Do not print headers or captured keys.
-
-Missing, malformed, unknown, wrong-secret and revoked keys receive HTTP 401 with
-the same `unauthorized` code and `Invalid or missing API key.` message. The JSON
-also contains a server-generated `request_id` matching the `X-Request-ID` response
-header. The response includes `WWW-Authenticate: Bearer realm="project-api"`.
-Duplicate Authorization headers and headers exceeding 128 bytes are rejected.
-Bearer scheme casing is ignored; the opaque token itself is case-sensitive.
-
-Database/lookup failures return HTTP 503 with `service_unavailable` and
-`Authentication temporarily unavailable.`; internal errors are not exposed.
-Authentication has a maximum two-second lookup deadline and inherits request
-cancellation; that short deadline is not imposed on the subsequent handler.
-Protected responses use JSON and `Cache-Control: no-store`.
-
-Key revocation affects subsequent authentications after its database commit;
-already authenticated requests are not retroactively canceled. No user sessions,
-OAuth server, meeting access, API-key creation/revocation HTTP routes, or key
-expiry feature were added. `/healthz` and `/readyz` remain public.
-
-## Create and retrieve a meeting
-
-Apply all four migrations before using the current API. With the server running
-and `$issued.api_key` captured as above:
-
-```powershell
-$meeting = Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8080/v1/meetings -Headers @{ Authorization = "Bearer $($issued.api_key)" } -ContentType 'application/json' -Body (@{ title = 'Planning' } | ConvertTo-Json -Compress)
-Invoke-RestMethod -Method Get -Uri "http://127.0.0.1:8080/v1/meetings/$($meeting.id)" -Headers @{ Authorization = "Bearer $($issued.api_key)" }
-```
-
-Creation returns 201, a relative `Location: /v1/meetings/<meeting_id>` header,
-and JSON with `id`, `title`, `state`, `created_at`, `activated_at`, `ended_at`.
-The initial state is `created`; activation/end timestamps are null. Retrieval
-returns the same stored metadata with 200. Timestamps are UTC; the service
-generates opaque `mtg_` IDs followed by 32 lowercase hexadecimal characters.
-
-The title is required, trimmed at both ends, and limited to 1–200 Unicode code
-points without control characters after trimming. Duplicate titles are allowed;
-each POST creates a new meeting. Ambiguous failures must not be retried blindly:
-the API does not provide an idempotency key or duplicate-creation guarantee.
-
-Send UTF-8 `application/json` with exactly one case-sensitive `title` string
-field. Unknown/duplicate fields, invalid types, malformed JSON/UTF-8 and trailing
-JSON values return 400. The body is limited to 8192 bytes (413 on excess);
-missing/incorrect Content-Type returns 415. Invalid meeting IDs return 400.
-Missing and other projects' meetings use the same safe 404. Storage failures
-return safe 503 errors. The database operation inherits request cancellation with
-a maximum three-second deadline. Responses have the V05 request ID/error format
-and `Cache-Control: no-store`.
-
-Project ownership comes only from the API key. Creation rejects a `project_id`
-body field; header/query selectors cannot override it. Meeting creation adds no
-organizer participant, access link, media room, activation or automatic expiry.
-The 24-hour invitation rule does not expire a meeting.
-
-## Open organizer access
-
-The integrating backend must authenticate and authorize its own user before
-requesting access with its project API key. Use a stable `external_subject` for
-that user; the first issuance binds the meeting to this organizer. Another
-subject returns 409. A repeated request for the same subject retains its
-participant ID and updates its display name.
-
-With `$issued.api_key` and `$meeting.id` captured as above, keep all credentials
-in variables and print only public self-state:
-
-```powershell
-$ticket = Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:8080/v1/meetings/$($meeting.id)/organizer-access" -Headers @{ Authorization = "Bearer $($issued.api_key)" } -ContentType 'application/json' -Body (@{ external_subject = 'demo-user-1'; display_name = 'Organizer' } | ConvertTo-Json -Compress)
-$session = Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8080/v1/access/organizer/exchange -ContentType 'application/json' -Body (@{ ticket = $ticket.ticket } | ConvertTo-Json -Compress)
-Invoke-RestMethod -Method Get -Uri http://127.0.0.1:8080/v1/session -Headers @{ Authorization = "Bearer $($session.session_token)" }
-```
-
-Tickets expire exactly 60 seconds after database creation and can be consumed
-once. New issuance revokes earlier unused tickets. Exchange atomically consumes
-the ticket and creates a session lasting 24 hours, without sliding renewal.
-Older valid sessions remain valid. This does not implement the later single-device
-media claim. The database stores only SHA-256 credential digests.
-
-`external_subject` is case-sensitive, 1–256 Unicode code points with no control
-characters or surrounding whitespace. Display names are trimmed, then require
-1–100 code points without control characters. Names do not identify/authenticate
-users. POST bodies follow the strict UTF-8 JSON/8192-byte limits described above.
-Wrong/missing Content-Type returns 415, oversized bodies 413, and invalid data 400.
-Foreign/missing meetings return the same 404; a closed meeting or conflicting
-organizer returns 409 to the trusted backend.
-
-Exchange returns 201 with `session_token`, `expires_at` and public `participant`.
-Invalid, expired, superseded, used or meeting-ineligible tickets share a safe 401.
-Session self-state returns public participant/meeting metadata, session expiry and
-`organizer_presence: unknown`. A valid session can observe closing/ended metadata;
-new issuance/exchange is blocked in those states. No media access is granted.
-Invalid/expired/revoked sessions return 401; unavailable storage returns safe 503.
-Session lookup and access mutations inherit cancellation with a three-second
-deadline. There is no authentication cache or secret readback.
-
-Project keys, tickets and sessions are not interchangeable. Participant sessions
-cannot authenticate project-key routes; revoking a project
-key blocks new backend requests but does not itself revoke participant sessions.
-Credential responses use `no-store` and `Referrer-Policy: no-referrer`. Never
-print response credentials or log request bodies/headers. Require HTTPS outside
-loopback development. The [browser handoff contract](docs/access-v07.md) describes
-future URL-fragment capture, POST exchange and memory/sessionStorage handling;
-V07 adds no UI, iframe code, cookies, logout endpoint or public session-revoke API.
-
-## Run
-
-With `DATABASE_URL` set in the current terminal:
-
-```powershell
 go run ./cmd/server
 ```
 
-In another terminal:
+Then, in another terminal:
 
-```powershell
-curl.exe -i http://127.0.0.1:8080/healthz
-curl.exe -i http://127.0.0.1:8080/readyz
+```bash
+curl -i http://127.0.0.1:8080/readyz
 ```
 
-- `/healthz`: HTTP 200, `{"status":"ok"}`; checks the application process only.
-- `/readyz`: pings PostgreSQL with a maximum two-second deadline. Success returns
-  HTTP 200, `{"status":"ok"}`; database failure returns HTTP 503,
-  `{"status":"unavailable"}` without internal error details.
-- Both endpoints use JSON and `Cache-Control: no-store`.
-- Readiness checks connectivity, not the migration version. Apply migrations
-  explicitly before using future application features.
-- The process can start while PostgreSQL is offline if the connection configuration
-  is valid; liveness remains available and readiness recovers when PostgreSQL does.
-- Unsupported methods return 405; unknown paths return 404, currently using
-  standard-library plain-text errors.
+The [development guide](docs/development.md) has PowerShell commands, API key and
+meeting examples, LiveKit setup and the configuration reference.
 
-Stop with Ctrl+C, or SIGTERM on supported systems. For direct signal checks,
-build and run the executable rather than the `go run` wrapper:
+## Tests
 
-```powershell
-go build -o bin/server.exe ./cmd/server
-.\bin\server.exe
-```
-
-The server drains HTTP requests before closing its PostgreSQL pool. The pool is
-limited to 10 connections, has a two-second connection timeout, one-hour maximum
-connection lifetime, and 30-minute maximum idle time. Request cancellation is
-passed to readiness checks. Database parse errors never log the raw URL.
-
-To stop only this database while retaining its data:
-
-```powershell
-docker compose stop postgres
-```
-
-Do not delete volumes to fix startup or migration errors. Normal stop preserves
-data; never run destructive cleanup against an existing developer database.
-
-## Configuration
-
-`.env.example` documents the variables. Compose reads `.env` for its PostgreSQL
-service; the Go process reads only its own environment.
-
-| Variable | Default | Accepted values |
-| --- | --- | --- |
-| `HTTP_ADDR` | `127.0.0.1:8080` | Host and numeric port 1..65535; bracket IPv6 |
-| `HTTP_SHUTDOWN_TIMEOUT` | `10s` | Positive Go duration |
-| `LOG_LEVEL` | `INFO` | DEBUG, INFO, WARN, ERROR; case-insensitive |
-| `DATABASE_URL` | Required | PostgreSQL URL with explicit host and database |
-| `POSTGRES_DB` | `video` | Compose initialization database |
-| `POSTGRES_USER` | `video` | Compose initialization user; local superuser for development |
-| `POSTGRES_PASSWORD` | Required | Compose initialization password; never committed |
-| `POSTGRES_PORT` | `15432` | Published loopback port |
-
-Invalid configuration and startup failures exit 1. Logs are JSON on stderr;
-no request headers, bodies, passwords, or connection URLs are logged. There is no
-HTTP access log yet. HTTP request-header/read/write/idle timeouts are 5s/10s/15s/60s;
-headers are limited to 1 MiB. Shutdown waits up to `HTTP_SHUTDOWN_TIMEOUT`, then
-closes unfinished HTTP connections and reports a timeout. Long-lived streaming
-will require revisiting these limits in its own task.
-
-## Verify
-
-```powershell
-gofmt -l ./cmd ./internal
+```bash
 go test ./...
 go vet ./...
-go build ./...
-docker compose config --quiet
 ```
 
-For database integration tests, start PostgreSQL, install pinned Goose, and set
-the URL as above. This must point to a dedicated local development instance with
-rights to create test databases:
+CI also runs the integration suite with the race detector against real PostgreSQL
+and LiveKit containers. It covers project isolation, concurrent ticket use, expiry,
+revocation and migration rollback. See [how to run it locally](docs/development.md#verify).
 
-```powershell
-$env:TEST_DATABASE_URL = $env:DATABASE_URL
-$env:GOOSE_BIN = (Resolve-Path .tools/bin/goose.exe).Path
-go build -o .tools/admin-v04.exe ./cmd/admin
-$env:ADMIN_BIN = (Resolve-Path .tools/admin-v04.exe).Path
-go test -tags=integration -count=1 -timeout=120s ./internal/postgres
-```
+## Known limitations
 
-Tests create uniquely named `video_v03_test_*` databases, apply/rollback/reapply
-migrations there, simulate unavailable connections, verify readiness recovery and
-pool cleanup, and exercise the actual admin executable and protected key storage.
-HTTP authentication checks cover project isolation, revocation and recovery after
-a database outage, including safe responses and credential-free application logs.
-Meeting checks exercise actual creation/retrieval, project isolation, validation,
-initial metadata, SQL constraints and migration 3 rollback/reapplication.
-Access checks cover real ticket/session exchange, cross-project and role boundaries,
-last-ticket replacement, expiry/revocation, concurrent issuance/consumption,
-transaction rollback on failed persistence and migration 4 down/up.
-They remove only their own scratch databases. They never roll back,
-terminate connections to, or drop the database named in `TEST_DATABASE_URL`.
-Missing integration configuration fails explicitly; tests are not silently skipped.
+- Access guarantees were tested against a real LiveKit server. An already issued
+  media token can sometimes be reused after a participant is removed; the
+  [decision record](docs/decisions/0004-v09-access-guarantees.md) explains what the
+  service will and will not promise.
+- The Compose setup is for local development, not production.
+- No license has been selected yet.
 
-The existing MSYS2 GCC on this machine enables race checks:
+## Documentation
 
-```powershell
-$env:Path = "C:\msys64\ucrt64\bin;$env:Path"
-$env:CGO_ENABLED = '1'
-$env:CC = 'gcc'
-go test -race ./...
-go test -race -tags=integration -count=1 -timeout=120s ./internal/postgres
-```
-
-Other Windows machines need a compatible C compiler. No ORM, cache, or message
-broker was added.
-
-## Project documents
-
-- [Product scope](PROJECT.md)
-- [Architecture](docs/architecture.md)
-- [V01 decisions](docs/decisions/0001-v01-baseline.md)
-- [V03 storage decision](docs/decisions/0002-v03-postgresql.md)
-- [V03 completion report](docs/report-v03.md)
-- [V04 completion report](docs/report-v04.md)
-- [V05 completion report](docs/report-v05.md)
-- [V06 completion report](docs/report-v06.md)
-- [V07 completion report](docs/report-v07.md)
-- [Organizer access and browser handoff](docs/access-v07.md)
-- [Roadmap](docs/ROADMAP.md)
-- [V02 verification](docs/verification-v02.md): historical foundation checks.
-- [API contract/draft](api/openapi.yaml): health/readiness, current-project
-  authentication, meeting creation/retrieval and organizer access/session routes
-  are implemented; other operations remain design drafts.
-
-No license has been selected. The local superuser setup is for development, not
-production deployment or a production security guarantee.
+[Development guide](docs/development.md) · [Architecture](docs/architecture.md) ·
+[Product scope](PROJECT.md) · [Roadmap](docs/ROADMAP.md) ·
+[Decisions](docs/decisions/) · [OpenAPI](api/openapi.yaml)

@@ -10,9 +10,10 @@ import (
 	"github.com/kanatovs/universal-videoservice/internal/project"
 )
 
-func NewHandler(checkReadiness func(context.Context) error, authenticate func(context.Context, string) (project.Project, error), meetings *meeting.Service, sessions *access.Service) http.Handler {
+func NewHandler(checkReadiness func(context.Context) error, authenticate func(context.Context, string) (project.Project, error), meetings *meeting.Service, sessions *access.Service, checkMedia func(context.Context) error) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", health)
+	mux.HandleFunc("GET /readyz/media", mediaReadiness(checkMedia))
 	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 		defer cancel()

@@ -16,6 +16,7 @@ type Config struct {
 	ShutdownTimeout time.Duration
 	LogLevel        slog.Level
 	DatabaseURL     string
+	LiveKit         LiveKit
 }
 
 func Load() (Config, error) {
@@ -56,6 +57,10 @@ func Load() (Config, error) {
 		}
 	}
 	cfg.DatabaseURL, err = LoadDatabaseURL()
+	if err != nil {
+		return Config{}, err
+	}
+	cfg.LiveKit, err = loadLiveKit()
 	if err != nil {
 		return Config{}, err
 	}

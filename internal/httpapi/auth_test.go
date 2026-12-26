@@ -33,7 +33,7 @@ func TestAuthenticationFailuresUseSafeUniformResponses(t *testing.T) {
 			handler := NewHandler(nil, func(context.Context, string) (project.Project, error) {
 				calls++
 				return project.Project{}, project.ErrUnauthorized
-			}, nil, nil)
+			}, nil, nil, nil)
 			r := httptest.NewRequest(http.MethodGet, "/v1/project", nil)
 			for _, value := range tc.headers {
 				r.Header.Add("Authorization", value)
@@ -68,7 +68,7 @@ func TestAuthenticationDoesNotUseURLOrBodyCredentials(t *testing.T) {
 	handler := NewHandler(nil, func(context.Context, string) (project.Project, error) {
 		t.Error("credentials outside the Authorization header reached the authenticator")
 		return project.Project{}, nil
-	}, nil, nil)
+	}, nil, nil, nil)
 	r := httptest.NewRequest(http.MethodGet, "/v1/project?api_key=query-secret&access_token=query-token",
 		strings.NewReader(`{"api_key":"body-secret"}`))
 	r.Header.Set("Content-Type", "application/json")
@@ -128,7 +128,7 @@ func TestAuthenticationDependencyFailuresAreUnavailable(t *testing.T) {
 		ctx, cancel := context.WithCancel(r.Context())
 		cancel()
 		w := httptest.NewRecorder()
-		NewHandler(nil, authenticate, nil, nil).ServeHTTP(w, r.WithContext(ctx))
+		NewHandler(nil, authenticate, nil, nil, nil).ServeHTTP(w, r.WithContext(ctx))
 		if w.Code != http.StatusServiceUnavailable || strings.Contains(w.Body.String(), "private") || strings.Contains(w.Body.String(), "accepted-token") {
 			t.Fatal("dependency failure did not fail closed with a safe response")
 		}

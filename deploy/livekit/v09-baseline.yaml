@@ -1,0 +1,11 @@
+# Isolated V09 baseline on the Compose network, with revocation disabled.
+port: 7900
+bind_addresses: ["0.0.0.0"]
+rtc:
+  tcp_port: 7901
+  udp_port: 7902
+  use_external_ip: false
+token_revocation:
+  enabled: false
+logging:
+  level: warn

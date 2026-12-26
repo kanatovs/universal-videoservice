@@ -3,7 +3,7 @@
   "info": {
     "title": "Universal Video Conferencing Platform API",
     "version": "0.1.0-draft",
-    "description": "Implemented through V07: health/readiness, project authentication, meeting create/get, organizer ticket issuance/exchange and GET /v1/session. All other operations remain design drafts. Project keys stay on the trusted integrating backend; tickets and participant sessions are distinct credential classes. Session exchange does not activate media. JSON serialization is valid YAML."
+    "description": "Implemented through V07, with V08 authenticated LiveKit readiness implemented. Existing project/meeting/access routes are implemented. GET /readyz/media independently checks optional configured LiveKit credentials/connectivity. Media token issuance over HTTP, browser connections and other draft operations remain unimplemented."
   },
   "servers": [
     {
@@ -1668,6 +1668,90 @@
           }
         }
       }
+    },
+    "/readyz/media": {
+      "get": {
+        "operationId": "getMediaReadiness",
+        "summary": "Check optional authenticated LiveKit connectivity",
+        "description": "Uses an authenticated RoomService ListRooms call with a two-second request-derived deadline. Does not return room names, server URL, keys, JWTs or raw errors. A disabled integration is unavailable with reason not_configured. Does not change PostgreSQL /readyz or liveness /healthz. This probe does not verify WebRTC media connectivity or token revocation.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Configured LiveKit credentials and RoomService are working.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "status"
+                  ],
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "ok"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Media integration disabled, rejected credentials, timeout or unavailable service; safe diagnostic only.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "status",
+                    "reason"
+                  ],
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "unavailable"
+                      ]
+                    },
+                    "reason": {
+                      "type": "string",
+                      "enum": [
+                        "not_configured",
+                        "authentication_failed",
+                        "timeout",
+                        "unavailable"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2301,7 +2385,7 @@
     }
   },
   "x-roadmap-task": "V01",
-  "x-implementation-status": "organizer-access-and-sessions-v07",
+  "x-implementation-status": "livekit-adapter-v08",
   "x-deferred-contracts": [
     "History pagination payloads (V23)",
     "Moderation operations and guarantees (V20/V09)",

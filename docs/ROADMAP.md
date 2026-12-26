@@ -12,8 +12,13 @@ after that commit. V03's PostgreSQL foundation is complete in published commit
 administration is complete in published commit `21178c2`; see the
 [report](report-v04.md). V05 authentication is complete in commit `13f86ac`; see its
 [report](report-v05.md). V06 meeting creation/retrieval is complete in commit `cba97d7`; see the
-[report](report-v06.md). V07 organizer access and sessions are complete in their
-authorized commit; see the [report](report-v07.md). No media or UI exists. See
+[report](report-v06.md). V07 organizer access and sessions are complete in `df8d0e6`; see the
+[report](report-v07.md). PR #1 was merged into `main` as `a33039a`. V08 local
+LiveKit/adapter implementation is complete in its authorized commit; see
+the [report](report-v08.md). V09 experiments are complete; on 2026-12-11 the owner
+accepted limited portfolio guarantees and explicitly requested marking V09
+complete without committing or pushing. See [ADR 0004](decisions/0004-v09-access-guarantees.md)
+and the [report](report-v09.md). No browser media participation or UI exists. See
 [PROJECT.md](../PROJECT.md) for product scope, confirmed behavior, and boundaries.
 
 Execute only a task explicitly requested by the user. This plan is not permission
@@ -21,6 +26,8 @@ to start implementation. Use `PLAN V01`, `IMPLEMENT V01`, `REVIEW V01`,
 `EXPLAIN V01`, and `COMMIT V01` for the normal workflow. Do not automatically
 advance, commit, push, or deploy. A task checkbox is updated only in its authorized
 commit after checks pass. Never create a commit merely to satisfy this list.
+V09's documentation-only completion marking is an explicit owner-authorized
+exception; it does not imply a commit or authorization to start V10.
 
 The current project for this roadmap is Universal Video Conferencing Platform.
 The earlier TaskFlow/LinkPulse/NotifyHub project sequence does not describe this
@@ -30,12 +37,14 @@ Branches use the user's `feature/`, `test/`, `ci/`, and `docs/` conventions.
 The owner approved `main` and `feature/foundation`; both exist locally.
 The intended module path is `github.com/kanatovs/universal-videoservice`.
 V04 through V07 use `feature/meeting-access`, tracking `origin/feature/meeting-access`.
-V04 was committed and published as `21178c2`. V05 was committed as `13f86ac`; V06 was published as `cba97d7`. V07 completion is recorded in its own authorized commit.
+V04 was committed and published as `21178c2`. V05 was committed as `13f86ac`; V06 was published as `cba97d7`. V07 was published as `df8d0e6`.
 `feature/foundation` and
 `origin/feature/foundation` pointed to `7cdcf5c`,
-while local `main` remains at `9757894` at the start of V04. `origin` is
+while local `main` was at `9757894` at the start of V04. V08 work starts from
+merged `main` commit `a33039a` on `feature/media-foundation`. `origin` is
 `https://github.com/kanatovs/universal-videoservice.git`.
-License selection and further publication or branch changes remain deferred.
+The repository default branch remains `feature/foundation`; V08 does not change
+that setting. License selection and further publication require explicit requests.
 
 Every task entry gives its scope, expected files, acceptance checks, prerequisites,
 and proposed Conventional Commit. Exact HTTP paths and filenames remain subject
@@ -178,7 +187,7 @@ transactions, tenant isolation, and one-time exchanges.
     migration 4, organizer issuance/exchange and self-state routes,
     [handoff contract](access-v07.md) and [V07 report](report-v07.md).
     Only the latest unused ticket remains valid; earlier valid sessions survive.
-    Required checks passed; completion is recorded in the authorized V07 commit.
+    Required checks passed; completion: `df8d0e6`.
 
 ## Phase 3 — Real media and observed participation
 
@@ -186,7 +195,7 @@ Suggested branch: `feature/media-foundation`.
 Study: signaling versus media, tracks, SFU, NAT/TURN, JWT grants, webhooks,
 event duplication, and partial failures.
 
-- [ ] **V08 — Run LiveKit locally and add its server adapter**
+- [x] **V08 — Run LiveKit locally and add its server adapter**
   - Scope: pinned local LiveKit configuration, official Go SDK adapter, health
     diagnostics, room API calls, and explicit token grants. No browser lobby yet.
   - Files: `deploy/livekit/`, Compose, `internal/media/livekit/`, config, tests.
@@ -195,8 +204,13 @@ event duplication, and partial failures.
   - Verification: Go checks, Compose validation, real LiveKit adapter tests.
   - Dependencies: V02, V07.
   - Commit: `feat(media): add local LiveKit deployment and server adapter`.
+  - Implementation artifacts: optional Compose media profile, pinned server/SDK,
+    internal RoomService/token adapter, `GET /readyz/media`, config and tests;
+    [decision](decisions/0003-v08-livekit.md) and [V08 report](report-v08.md).
+    Required checks passed; completion is recorded in the authorized V08 commit.
+    No V09 work included.
 
-- [ ] **V09 — Verify self-hosted access and revocation guarantees**
+- [x] **V09 — Verify self-hosted access and revocation guarantees**
   - Scope: reproducible integration experiments for grants, expiry, refreshed
     tokens, reconnect, removal, room deletion/recreation, and duplicate identity.
     Choose and document the supported exclusion/termination guarantees with the
@@ -208,6 +222,16 @@ event duplication, and partial failures.
   - Verification: repeated real media tests, including stale-token reuse.
   - Dependencies: V08.
   - Commit: `test(media): verify self-hosted token and reconnection behavior`.
+  - Implementation: isolated real WebRTC experiments and repeatable runner added;
+    results and unsupported strict guarantees are recorded in
+    [ADR 0004](decisions/0004-v09-access-guarantees.md) and the
+    [V09 report](report-v09.md). Completion: owner accepted limited guarantees
+    on 2026-12-11 and requested this completion marker without commit/push.
+    Application device/access enforcement remains required; strict media
+    revocation and permanent prevention of JWT-driven room recreation are outside
+    the accepted portfolio guarantee. V09's decision gate is resolved. The owner
+    subsequently authorized the V09 commit and push; implementation and decision
+    are included in that focused commit. No V10 work is included.
 
 - [ ] **V10 — Issue organizer media access**
   - Scope: application-session authorization, meeting eligibility, room identity,
@@ -518,8 +542,9 @@ release reproducibility, and operational diagnostics.
    ignored `.tools/`; the root project passed checks. System Go is unchanged.
 3. V03/V11: resolve and pin compatible patches/digests for the selected tools;
    dependency installation belongs to the relevant implementation task.
-4. V09: accept demonstrated self-hosted exclusion guarantees or agree on a
-   task-scoped architectural change; do not weaken requirements silently.
+4. V09 resolved on 2026-12-11: owner accepted limited portfolio guarantees in
+   ADR 0004. Later stages retain application access checks and honest best-effort
+   media cleanup; strict media exclusion/durable revocation is outside scope.
 5. V24/V25: destination policy, event retention, browser session handoff, and
    allowed embedding origins.
 6. V27/V30: cleanup/retention, domain/host availability, proxy choice, and desired

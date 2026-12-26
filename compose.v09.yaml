@@ -1,0 +1,30 @@
+# Explicit experiment overlay: docker compose -f compose.yaml -f compose.v09.yaml ...
+services:
+  livekit-v09-baseline:
+    image: livekit/livekit-server:v1.14.0@sha256:b0d5e14b41154c43a4b0128f58f82be2aa2ed1eaddbc4bb9aec2913b4fc23df2
+    profiles: [v09]
+    command: ["--config", "/etc/livekit.yaml"]
+    environment:
+      LIVEKIT_KEYS: "${LIVEKIT_API_KEY:-}: '${LIVEKIT_API_SECRET:-}'"
+    volumes:
+      - ./deploy/livekit/v09-baseline.yaml:/etc/livekit.yaml:ro
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-T", "2", "-O", "/dev/null", "http://127.0.0.1:7900/"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+      start_period: 5s
+  livekit-v09-revocation:
+    image: livekit/livekit-server:v1.14.0@sha256:b0d5e14b41154c43a4b0128f58f82be2aa2ed1eaddbc4bb9aec2913b4fc23df2
+    profiles: [v09]
+    command: ["--config", "/etc/livekit.yaml"]
+    environment:
+      LIVEKIT_KEYS: "${LIVEKIT_API_KEY:-}: '${LIVEKIT_API_SECRET:-}'"
+    volumes:
+      - ./deploy/livekit/v09-revocation.yaml:/etc/livekit.yaml:ro
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-T", "2", "-O", "/dev/null", "http://127.0.0.1:7890/"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+      start_period: 5s

@@ -5,16 +5,19 @@ Status: V01 design baseline and V02's HTTP foundation completed in initial commi
 V03's PostgreSQL pool, migrations and readiness are complete in commit `7cdcf5c`.
 V04's local project/key administration is published as `21178c2`. V05 HTTP
 project authentication is complete in `13f86ac`. V06 project-scoped meetings
-are published as `cba97d7`. V07 adds organizer access exchange and application
-sessions in its authorized commit. Health probes, project/meeting/access HTTP
+are published as `cba97d7`. V07 organizer sessions are published as `df8d0e6`.
+The owner merged PR #1 into `main` as `a33039a`. V08 adds local LiveKit and its
+server adapter on `feature/media-foundation`, completed in its authorized commit. Health probes, project/meeting/access HTTP
 endpoints and the local administrative CLI are implemented. The remaining product
-architecture below is a design. Product rules are in
+architecture below is a design. V09 adds an isolated security experiment harness;
+its measured limitations and accepted portfolio guarantee decision are in
+[ADR 0004](decisions/0004-v09-access-guarantees.md). Product rules are in
 [PROJECT.md](../PROJECT.md); tooling and policies are in
 [ADR 0001](decisions/0001-v01-baseline.md). The
 [OpenAPI draft](../api/openapi.yaml) describes the initial HTTP boundary; only
 `GET /healthz`, PostgreSQL-backed `GET /readyz`, protected `GET /v1/project`,
 `POST /v1/meetings`, `GET /v1/meetings/{meeting_id}`, organizer access issuance/
-exchange and `GET /v1/session` currently exist. All paths are relative to the
+exchange, `GET /v1/session` and independent `GET /readyz/media` currently exist. All paths are relative to the
 service origin. Current startup and checks are documented in [README](../README.md).
 
 The [V03 storage decision](decisions/0002-v03-postgresql.md) records pool ownership,
@@ -22,7 +25,7 @@ schema boundaries and probe behavior. `/healthz` is independent of PostgreSQL;
 `/readyz` returns 503 on failed/timed-out database ping without exposing details.
 Migrations run as explicit operations, and HTTP shutdown precedes pool closure.
 
-## Implemented architecture through V07
+## Implemented architecture through V08
 
 This section describes actual code. The later product diagrams and domain model
 are design targets, not implemented modules.
@@ -36,6 +39,9 @@ flowchart LR
     APP --> HTTP[net/http server]
     HTTP --> LIVE[GET /healthz]
     HTTP --> READY[GET /readyz]
+    HTTP --> MEDIAPROBE[GET /readyz/media]
+    MEDIAPROBE --> ADAPTER[internal/media/livekit: official SDK]
+    ADAPTER --> LK[LiveKit 1.14.0: optional Compose media profile]
     HTTP --> AUTH[RequireProject middleware]
     AUTH --> VERIFY[project.Authenticator]
     VERIFY --> STORE
@@ -63,9 +69,11 @@ flowchart LR
     APP -. closes after HTTP drains .-> POOL
 ```
 
-Runtime scope is one Go process and one dedicated Compose PostgreSQL service.
+Runtime scope is one Go process, dedicated PostgreSQL, and an optional single
+LiveKit node under the Compose media profile.
 Goose is a separate manually invoked tool, not part of server startup. There is
-no frontend, media participation, media adapter or LiveKit process yet. The separate
+no frontend, browser media participation, business media-access API or webhook
+processing yet. The separate
 administrative CLI is a short-lived trusted local process.
 The server and each CLI invocation own different pool instances; shared nodes
 in this diagram represent package implementations, not shared process memory.
@@ -84,6 +92,10 @@ internal/httpapi/auth.go           bearer middleware, project context and self e
 internal/httpapi/meetings.go       bounded JSON, scoped meeting operations and shared metadata
 internal/httpapi/access.go         organizer exchange, session authentication/context and self-state
 internal/access/service.go         organizer input rules, typed credentials and secret generation
+internal/httpapi/media.go          independent safe media readiness
+internal/media/media.go            SDK-independent media data/errors
+internal/media/livekit/client.go   authenticated RoomService and internal token signing
+internal/config/livekit.go         optional/atomic media configuration
 internal/meeting/service.go        meeting identifiers, titles and initial state
 internal/postgres/pool.go          concrete bounded pgx connection pool
 internal/postgres/projects.go      parameterized project/key persistence
@@ -95,7 +107,8 @@ migrations/00001_create_app_schema.sql  app namespace, no domain tables
 migrations/00002_create_projects_and_api_keys.sql  projects and protected key metadata
 migrations/00003_create_meetings.sql  scoped meetings and lifecycle constraints
 migrations/00004_create_organizer_access.sql  participants, tickets and sessions
-compose.yaml                       pinned local PostgreSQL and named volume
+compose.yaml                       pinned PostgreSQL and optional local LiveKit
+deploy/livekit/livekit.yaml        loopback single-node media configuration
 .env.example                       safe sample settings
 go.mod / go.sum                    runtime dependency versions and checksums
 api/openapi.yaml                   implemented health/project/meeting/access API and future drafts
@@ -110,7 +123,7 @@ docs/                              decisions, roadmap, architecture and reports
    is lazy: a correctly configured but unavailable database does not prevent serving.
 4. `httpapi.NewHandler` receives the pool's `Ping` operation, project authentication
    callback, meeting service and access service. HTTP code has no PostgreSQL
-   driver dependency.
+   driver dependency. V08 also supplies the optional media probe callback.
 5. `/healthz` responds directly. `/readyz` calls the callback with inherited
    request cancellation and a maximum two-second deadline.
 6. The readiness result maps to safe JSON 200 or 503; raw driver errors are neither
@@ -284,6 +297,88 @@ cleanup worker, guest routes, logout/revocation API, cookies or UI. The
 [V07 handoff contract](access-v07.md) describes the future browser behavior;
 [V07 report](report-v07.md) records actual verification.
 
+### Local LiveKit adapter and independent media readiness
+
+V08's `internal/media` defines SDK-independent room, join-policy and error types.
+`internal/media/livekit` owns the official SDK client and protocol grants, with
+authenticated check/create/read/delete operations. Business services do not
+import SDK types. The adapter currently has no business caller that creates a
+room or issues a participant token; those access decisions belong to V10.
+
+The optional Compose media profile runs a single pinned LiveKit 1.14.0 node
+without Redis. Its API/WebSocket, ICE/TCP and ICE/UDP mux ports are exposed only
+on loopback. This local configuration advertises 127.0.0.1 and does not claim
+browser media, cross-device connectivity, TURN or production networking checks.
+Credentials are passed from ignored `.env`, never stored in tracked media YAML.
+
+The Go process enables media only with a complete URL/key/secret configuration.
+`app.Run` builds the adapter and supplies its `Check` callback to the HTTP layer.
+`GET /readyz/media` calls authenticated ListRooms, distinguishes rejected
+credentials from timeout/unavailability and exposes only a bounded reason.
+Existing liveness and database readiness remain independent. No SDK request is
+needed for startup or ordinary project/meeting metadata routes.
+
+RPCs have a two-second total context budget with inherited cancellation and SDK
+cloud failover explicitly disabled. Raw SDK/transport messages are discarded
+when mapping errors, since they may contain URLs or upstream details. The SDK
+uses the shared process HTTP transport; no adapter-owned connection pool or
+background media session is started. Temporary integration rooms use a random
+`v08_test_` namespace and are removed by their creating test only.
+
+The internal signing primitive produces a five-minute room/identity JWT with
+individually explicit publish/subscribe/data permissions. It grants no room
+administration, creation/listing/recording or unrelated agent/ingress privileges.
+Publication sources are restricted when publishing is enabled, and omitted
+when publishing is denied. There is no public media-token HTTP endpoint yet,
+and signing alone makes no assertion about device ownership or token revocation.
+
+No SQL schema or application session/lifecycle semantics change in V08. SDK
+dependencies and security overrides are pinned in `go.mod`/`go.sum`; no telemetry
+server, Redis, gRPC business API or other infrastructure is added. See the
+[V08 decision](decisions/0003-v08-livekit.md) and [report](report-v08.md).
+
+## V09 verification architecture
+
+This is an implemented test harness, separate from the application runtime:
+
+```mermaid
+flowchart LR
+    RUN[scripts/test-livekit-security.ps1] --> BUILD[Static Linux Go test binary]
+    RUN --> CMP[compose.v09.yaml: isolated services]
+    BUILD --> JWT[V08 application token issuer]
+    JWT --> SDK[Go SDK WebRTC test participants]
+    SDK --> RELAY[Test-only loopback signalling relay]
+    RELAY --> LK[LiveKit 1.14.0: revocation off or on]
+    SDK -->|Direct ICE, synthetic RTP and data| LK
+    ADMIN[Test-only RoomService calls] --> LK
+    LK -->|Refreshed JWT captured in memory| RELAY
+    CMP --> LK
+```
+
+`security_test.go` defines the scenario matrix;
+`security_helpers_test.go` owns random rooms, bounded contexts, participant
+cleanup, authentication-rejection assertions and the signalling relay. Both use
+the explicit `livekit_security` build tag. `compose.v09.yaml` and the two
+`deploy/livekit/v09-*.yaml` configurations expose no host ports and do not alter
+the normal `media` service. The runner removes only its isolated services and
+restores its process environment. Five existing transitive modules are marked
+direct in `go.mod` because these tests now import them; versions and the module
+graph are unchanged.
+
+The measured boundary matters for the planned architecture: PostgreSQL device
+claims cannot prevent copied-JWT identity takeover at LiveKit, default revocation
+has a recent-token gap, and room deletion does not revoke room-name authority.
+Explicit participant cutoffs were effective within the running comparison
+server, including after room recreation. On 2026-12-11 the owner accepted limited
+portfolio guarantees: enforce application device claims and fresh-access checks;
+retain permanent business closure with best-effort media disconnection. Copied
+JWT takeover/re-entry and non-durable revocation are accepted limits. V09 is
+complete and its decision gate is resolved; no extra infrastructure is required
+for these guarantees. See
+[ADR 0004](decisions/0004-v09-access-guarantees.md) and the
+[V09 report](report-v09.md). No access endpoint, business state transition,
+production revocation policy, database migration or V10 code is added by V09.
+
 ## Planned product components and trust
 
 ```mermaid
@@ -313,7 +408,7 @@ exchange to the trusted meeting UI; all backend and media secrets stay server-si
 | --- | --- | --- |
 | cmd/server | Entry point | Business rules |
 | internal/app | Wiring, startup/shutdown, worker lifecycle | HTTP policy or SQL |
-| internal/config | Environment reading and validation | Secret logging |
+| internal/config | Environment reading and validation, including optional LiveKit | Secret logging |
 | internal/project | Project/key administration and API-key authentication | Participant roles |
 | internal/access | Implemented: organizer tickets and application sessions; later: guest invitations | Media transport |
 | internal/meeting | Implemented: title/ID rules and meeting create/get; later: lifecycle, admission and permissions | HTTP/SQL/SDK specifics |
@@ -400,7 +495,7 @@ removal, and meeting end prevent fresh media access according to policy.
 | Organizer ticket | Controlled meeting UI | One organizer/meeting, 60 seconds, one use | Digest and atomic consumption server-side |
 | Guest invitation | Guest UI | One meeting, fixed 24 hours, shared and revocable | Digest server-side |
 | Application session | Controlled meeting UI | One participant/meeting, 24 hours, revocable | Digest server-side; browser memory, optional sessionStorage |
-| LiveKit token | LiveKit browser client | One internal room/identity, explicit grants; target TTL 5 minutes | No application logging; runtime client handling |
+| LiveKit token | LiveKit browser client | One internal room/identity, explicit grants; issuer TTL 5 minutes, server refresh 10 minutes; neither limits established session duration | No application logging; runtime client handling |
 
 Use cryptographically random opaque application credentials and protected
 digests, never plaintext bearer secrets in tables. All credential responses are
@@ -449,8 +544,10 @@ An SDK reconnect of the existing connection is different from a second device
 claim. The application must not issue competing connection credentials while a
 valid active claim exists. A page reload may resume only through its existing
 session and verified stale/owned-claim recovery. Duplicated tabs cannot become
-trusted merely by copying browser storage. Final claim fencing and refresh rules
-are an explicit V09/V10 implementation gate, not a proven feature of this draft.
+trusted merely by copying browser storage. Claim fencing and refresh rules remain
+V10 implementation work. Under the accepted V09 decision, these application
+checks do not prevent direct reuse of a copied media JWT from evicting the first
+connection. This is an accepted portfolio limitation, not an unresolved gate.
 
 ### End and partial failure
 
@@ -459,9 +556,11 @@ meeting to `ending`, persist required cleanup intent, and block new admission,
 tickets, invitation exchanges, and media issuance. Return an honest pending state.
 Call LiveKit outside the transaction, retry persisted work after failures/restart,
 and only mark `ended` after the agreed media policy is satisfied. Repeated end
-requests do not create duplicate operations. Expired/stale media tokens and room
-recreation must be tested; application state alone cannot invalidate an existing
-self-hosted LiveKit credential.
+requests do not create duplicate operations. Under the accepted V09 policy, this
+is permanent business closure with best-effort current-room cleanup; it is not
+strict media-token revocation. Cached JWTs can recreate the media room without
+reopening the business meeting. Failed cleanup remains pending and recoverable;
+application state alone cannot invalidate an existing self-hosted credential.
 
 ### Events and history
 

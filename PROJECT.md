@@ -15,9 +15,10 @@ initial commit `9757894`, published on `feature/foundation`.
 Implemented: environment configuration, JSON logging, health/readiness endpoints,
 and graceful shutdown. V03's PostgreSQL Compose, pgx pooling, SQL migrations and
 database readiness are complete in commit `7cdcf5c`. V04's local project/API-key
-administration is complete and published in commit `21178c2`. V05 authentication is complete in commit `13f86ac`. V06 meeting creation/retrieval is published as `cba97d7`. V07 implements
-organizer tickets, application sessions and migration 4 in its authorized commit.
-No LiveKit, media participation or web UI is implemented.
+administration is complete and published in commit `21178c2`. V05 authentication is complete in commit `13f86ac`. V06 meeting creation/retrieval is published as `cba97d7`. V07 organizer access is published as `df8d0e6`; V04-V07 were merged into `main`
+as `a33039a`. V08 completes local LiveKit, a server adapter and independent media
+readiness on `feature/media-foundation`, recorded in its authorized commit. No browser media participation
+or web UI is implemented. V08 completion is recorded in its authorized commit.
 Further roadmap tasks, commits, pushes, and deployment require explicit requests.
 See [architecture](docs/architecture.md), [accepted decisions](docs/decisions/0001-v01-baseline.md),
 and [startup instructions](README.md).
@@ -76,13 +77,15 @@ Confirmed by the owner on 2026-12-01:
   use `github.com/kanatovs/universal-videoservice` as the intended Go module path.
   This is a naming decision, not evidence that a remote repository exists.
 - One organizer identity per meeting; co-hosts and role transfer are deferred.
-- One active device per participant initially.
+- One active device per participant at the application claim/issuance boundary;
+  copied LiveKit JWTs retain the V09 limitations accepted below.
 - A previously admitted participant can reconnect without fresh admission while
   their application session remains valid, admission has not been revoked, and
   the meeting remains open, including while the organizer is absent.
 - The lobby is available before the organizer joins. The meeting becomes active
   when the organizer's first media connection is confirmed.
-- Explicit termination is permanent; an ended meeting cannot be reopened.
+- Explicit termination is permanent for the business meeting; an ended meeting
+  cannot be reopened. Media disconnection has the accepted V09 limitations below.
 - No automatic termination solely because the organizer or room is absent.
 - Shared revocable invitations expire exactly 24 hours after creation; no
   per-invitation lifetime parameter is exposed in the initial API.
@@ -98,8 +101,9 @@ Engineering choices delegated by the owner:
 
 - Authenticated polling for the lobby; one backend instance and one LiveKit node.
 - Reject a second active-device claim rather than deliberately replacing the first.
-  Reconnection and stale-claim release follow verified media presence. V09 must
-  establish the actual guarantees with previously issued LiveKit credentials.
+  Reconnection and stale-claim release follow verified media presence. V09
+  established that copied LiveKit JWTs can still displace the first connection;
+  the owner accepted that media-boundary limitation for the portfolio scope.
 - Tool versions, credential lifetimes other than the fixed invitation lifetime,
   and specific choices are recorded in the accepted V01 decision.
 
@@ -175,12 +179,25 @@ LiveKit event delivery is not a durable source of truth on its own. Verify event
 authenticity, deduplicate events, and reconcile observed media state after gaps.
 Do not rewrite confirmed historical facts based on an unverifiable inference.
 
-Self-hosted LiveKit does not invalidate existing participant tokens merely because
-a participant is removed. Short token lifetime and refusing new issuance do not
-prove immediate exclusion. Verify behavior experimentally, including refreshed
-tokens, reconnection, and room recreation. Agree on acceptable guarantees before
-shipping removal and meeting termination. Never label best-effort exclusion as
-strict revocation.
+V09's real LiveKit 1.14.0 experiments confirm that default removal leaves recent
+JWTs reusable even with opt-in revocation, copied JWTs replace the same identity's
+first connection, and `DeleteRoom` does not prevent JWT-driven room recreation.
+Explicit participant cutoffs reject captured original/refreshed tokens within
+the running revocation-enabled server. Process-restart durability is not proven;
+the current no-Redis store is process-local. Short token lifetime and refusing
+new issuance do not prove immediate exclusion.
+
+On 2026-12-11 the owner accepted these limited guarantees for the portfolio and
+completed V09. Later stages must refuse new application access after exclusion
+or end and reject competing application device claims. An ended business meeting
+remains closed, while media disconnection is best effort: cached/refreshed JWTs
+may permit direct re-entry, permission restoration or room recreation. Neither
+immediate exclusion, a fixed maximum media-access duration nor durable revocation
+is promised. The normal revocation-disabled profile remains unchanged; strict
+media enforcement and additional infrastructure are outside the current scope.
+The V09 decision gate is resolved; see
+[ADR 0004](docs/decisions/0004-v09-access-guarantees.md). Never label best-effort
+exclusion as strict revocation.
 
 Embedding requires an explicit session handoff, allowed frame origins, permission
 policy, and validation of any `postMessage` source/origin. Test with genuinely
