@@ -1,0 +1,79 @@
+:root {
+  color-scheme: dark;
+  font-family: system-ui, sans-serif;
+  background: #111;
+  color: #f2f2f2;
+}
+
+body {
+  margin: 0;
+}
+
+.room {
+  height: 100dvh;
+}
+
+.card {
+  box-sizing: border-box;
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 3rem 1rem;
+  background: none;
+}
+
+.card h1 {
+  margin: 0 0 0.5rem;
+  font-size: 1.5rem;
+  overflow-wrap: anywhere;
+}
+
+.card p {
+  line-height: 1.5;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 1.5rem;
+}
+
+.actions button,
+.notice button {
+  padding: 0.6rem 1rem;
+  border: 1px solid #555;
+  border-radius: 0.5rem;
+  background: #222;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.actions .primary {
+  border-color: #1f8cf9;
+  background: #1467bd;
+}
+
+.notice {
+  padding: 0.75rem 1rem;
+  border-radius: 0.5rem;
+  background: #4a3410;
+}
+
+.room .notice {
+  position: absolute;
+  z-index: 10;
+  top: 1rem;
+  left: 50%;
+  width: min(36rem, calc(100% - 4rem));
+  transform: translateX(-50%);
+}
+
+.lk-prejoin {
+  width: 100%;
+  padding: 1rem 0;
+}
+
+.lk-username-container input {
+  display: none;
+}

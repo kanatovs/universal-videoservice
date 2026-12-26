@@ -6,8 +6,8 @@ A self-hosted backend, written in Go, that lets other applications add video
 meetings through a REST API. The service owns projects, meetings and access rules;
 [LiveKit](https://livekit.io/) handles the media.
 
-> **Status: in development.** The backend API and the LiveKit server adapter work
-> locally. Joining a call from a browser and the web UI are not implemented yet.
+> **Status: in development.** An organizer can open a meeting and join a call from
+> the browser on the local machine. Guest invitations and admission are next.
 > See the [roadmap](docs/ROADMAP.md).
 
 ## What works today
@@ -19,6 +19,8 @@ meetings through a REST API. The service owns projects, meetings and access rule
   session. Consuming the ticket and creating the session is one transaction.
 - **Media access:** the organizer receives a five-minute LiveKit token for one
   meeting. A second tab or device is refused while the first one is active.
+- **Web client:** device preview, the call itself, screen sharing and chat. It resumes
+  after a reload and explains expired links and blocked devices.
 - **LiveKit adapter:** room management, room-scoped tokens and a readiness probe
   that checks real credentials.
 - **Operations:** JSON logs, health and readiness probes, request deadlines and
@@ -27,14 +29,15 @@ meetings through a REST API. The service owns projects, meetings and access rule
 ## Stack
 
 Go · `net/http` · PostgreSQL 18 · pgx (no ORM) · Goose migrations · LiveKit ·
-Docker Compose · OpenAPI · GitHub Actions
+React · TypeScript · Vite · Docker Compose · OpenAPI · GitHub Actions
 
 ## How it fits together
 
 ```mermaid
 flowchart LR
     Client[Client application backend] -->|API key| API[Go API]
-    Organizer[Organizer] -->|ticket, then session| API
+    Organizer[Web client] -->|ticket, then session| API
+    Organizer <-->|audio and video| LK
     API --> DB[(PostgreSQL)]
     API -->|rooms and presence| LK[LiveKit]
 ```
@@ -79,6 +82,8 @@ Then, in another terminal:
 curl -i http://127.0.0.1:8080/readyz
 ```
 
+To open a call in the browser, follow
+[Join from the browser](docs/development.md#join-from-the-browser).
 The [development guide](docs/development.md) has PowerShell commands, API key and
 meeting examples, LiveKit setup and the configuration reference.
 
@@ -87,6 +92,7 @@ meeting examples, LiveKit setup and the configuration reference.
 ```bash
 go test ./...
 go vet ./...
+cd web && npm ci && npm run typecheck && npm run lint && npm test -- --run
 ```
 
 CI also runs the integration suite with the race detector against real PostgreSQL

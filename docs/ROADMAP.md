@@ -244,7 +244,7 @@ event duplication, and partial failures.
   - Dependencies: V09.
   - Commit: `feat(media): issue scoped organizer connection access`.
 
-- [ ] **V11 — Create the minimal meeting web application**
+- [x] **V11 — Create the minimal meeting web application**
   - Scope: React/TypeScript/Vite, API client, access exchange screen, error states,
     minimal styles, and typecheck/lint/test/build scripts. Select lightweight
     test tooling; no full UI redesign or global state library.
@@ -255,7 +255,7 @@ event duplication, and partial failures.
   - Dependencies: V07, V10.
   - Commit: `feat(web): add meeting application and access exchange`.
 
-- [ ] **V12 — Connect the organizer to a real meeting**
+- [x] **V12 — Connect the organizer to a real meeting**
   - Scope: LiveKit client integration, local/remote media rendering, basic camera
     and microphone toggles, explicit leave, and resource cleanup.
   - Files: `web/src/features/meeting/`, API client, relevant backend fixes only.
