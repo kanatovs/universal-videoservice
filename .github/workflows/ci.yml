@@ -72,6 +72,7 @@ jobs:
       - name: Smoke-test the README quick start
         env:
           DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
+          LIVEKIT_URL: ${{ env.TEST_LIVEKIT_URL }}
         run: |
           go run github.com/pressly/goose/v3/cmd/goose@v3.30.2 -env none -dir migrations postgres "$DATABASE_URL" up
           go run ./cmd/admin project create --name "Demo platform"
@@ -79,6 +80,7 @@ jobs:
           .tools/bin/server &
           server_pid=$!
           curl --fail --silent --show-error --retry 15 --retry-delay 1 --retry-connrefused http://127.0.0.1:8080/readyz
+          curl --fail --silent --show-error http://127.0.0.1:8080/readyz/media
           kill -TERM "$server_pid"
           wait "$server_pid"
       - name: Show service logs on failure
