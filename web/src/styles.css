@@ -39,6 +39,7 @@ body {
 }
 
 .actions button,
+.end-meeting button,
 .lobby button,
 .notice button {
   padding: 0.6rem 1rem;
@@ -51,6 +52,7 @@ body {
 }
 
 .actions button:disabled,
+.end-meeting button:disabled,
 .lobby button:disabled {
   opacity: 0.6;
   cursor: default;
@@ -62,6 +64,11 @@ body {
   background: #1467bd;
 }
 
+.end-meeting .danger {
+  border-color: #e5484d;
+  background: #a3262b;
+}
+
 .notice {
   padding: 0.75rem 1rem;
   border-radius: 0.5rem;
@@ -69,7 +76,36 @@ body {
 }
 
 .room {
+  display: flex;
+  flex-direction: column;
+}
+
+.room-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.5rem 1rem;
+}
+
+.room-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.call {
   position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.end-meeting {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
 }
 
 .overlay {

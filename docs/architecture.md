@@ -17,7 +17,7 @@ its measured limitations and accepted portfolio guarantee decision are in
 [OpenAPI draft](../api/openapi.yaml) describes the initial HTTP boundary; only
 `GET /healthz`, PostgreSQL-backed `GET /readyz`, protected `GET /v1/project`,
 `POST /v1/meetings`, `GET /v1/meetings/{meeting_id}`, organizer access issuance/
-exchange, guest invitations, waiting list and admission,
+exchange, guest invitations, waiting list and admission, meeting termination,
 `GET /v1/session`, `POST /v1/session/media-access` and independent
 `GET /readyz/media` currently exist. All paths are relative to the
 service origin. Current startup and checks are documented in [README](../README.md).
@@ -413,7 +413,7 @@ exchange to the trusted meeting UI; all backend and media secrets stay server-si
 | internal/config | Environment reading and validation, including optional LiveKit | Secret logging |
 | internal/project | Project/key administration and API-key authentication | Participant roles |
 | internal/access | Organizer tickets, guest invitations, application sessions, media claims and admission | Media transport |
-| internal/meeting | Implemented: title/ID rules and meeting create/get; later: lifecycle | HTTP/SQL/SDK specifics |
+| internal/meeting | Implemented: title/ID rules, meeting create/get/end and media cleanup | HTTP/SQL/SDK specifics |
 | internal/httpapi | Request decoding, authentication middleware, response mapping | Duplicated business rules |
 | internal/postgres | SQL and transaction implementations | HTTP response semantics |
 | internal/media/livekit | Official SDK/API integration, event verification | Independent product policy |
@@ -447,7 +447,7 @@ UUID unpredictability as authorization.
 | ConnectionClaim | Participant, current ownership/fence, expiry/freshness and release state | V10; final semantics after V09 |
 | Connection | Participant, LiveKit connection SID, join/leave observations and completeness | V13 |
 | ReceivedMediaEvent | Unique event ID, processing information and bounded retention | V13 |
-| PendingMediaOperation | Meeting, operation identity/state, retry schedule | V21 |
+| Meeting cleanup | Meeting, failed attempts, retry schedule, time since the media room is absent | V21 |
 | IntegrationEvent / Delivery | Stable event ID, project, payload, destination and delivery attempts | V24 |
 
 An organizer is a stable participant created once per meeting; repeated authorized
@@ -564,6 +564,7 @@ is permanent business closure with best-effort current-room cleanup; it is not
 strict media-token revocation. Cached JWTs can recreate the media room without
 reopening the business meeting. Failed cleanup remains pending and recoverable;
 application state alone cannot invalidate an existing self-hosted credential.
+Retry and repeated-check rules are in [ADR 0007](decisions/0007-v21-meeting-termination.md).
 
 ### Events and history
 

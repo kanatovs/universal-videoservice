@@ -88,14 +88,14 @@ func (s *Service) ExchangeInvitation(ctx context.Context, token, displayName str
 }
 
 func (s *Service) ListWaiting(ctx context.Context, session SessionState, meetingID string) ([]Participant, error) {
-	if err := requireOrganizer(session, meetingID); err != nil {
+	if err := RequireOrganizer(session, meetingID); err != nil {
 		return nil, err
 	}
 	return s.repository.ListWaiting(ctx, session.ProjectID, session.Meeting.ID)
 }
 
-// requireOrganizer hides other meetings before it reveals anything about roles.
-func requireOrganizer(session SessionState, meetingID string) error {
+// RequireOrganizer hides other meetings before it reveals anything about roles.
+func RequireOrganizer(session SessionState, meetingID string) error {
 	if !validID(meetingID, "mtg_") {
 		return ErrInvalidInput
 	}

@@ -3,7 +3,7 @@
   "info": {
     "title": "Universal Video Conferencing Platform API",
     "version": "0.1.0-draft",
-    "description": "Implemented through V15, except V13. Project, meeting, organizer access, guest invitation, session, waiting-list, admission and media access routes are implemented. GET /readyz/media independently checks optional configured LiveKit credentials/connectivity. POST /v1/meetings/{meeting_id}/end remains an unimplemented draft."
+    "description": "All routes below are implemented. Project, meeting, meeting termination, organizer access, guest invitation, session, waiting-list, admission and media access routes are implemented. GET /readyz/media independently checks optional configured LiveKit credentials/connectivity."
   },
   "servers": [
     {
@@ -1670,8 +1670,8 @@
       ],
       "post": {
         "operationId": "endMeeting",
-        "summary": "Permanently request meeting termination",
-        "description": "Either project backend owning the meeting or its organizer session may request end. Other participants are forbidden. Atomically enter ending and persist pending cleanup. Return current ending/ended state on repeated requests. 202 acknowledges the request, not guaranteed media disconnection. Never reactivate ended. Actual self-hosted stale-token exclusion is gated by V09.",
+        "summary": "End a meeting permanently",
+        "description": "Accepts the project key of the meeting's project or the session of its organizer; the credential prefix selects the check. No request body is read. New tickets, invitations, admission and media access are refused at once. 202 confirms the request, not the disconnection: the state stays ending until LiveKit confirms that the media room is gone, also across outages and restarts. Repeating the request returns the current ending or ended meeting. A cached LiveKit token may briefly recreate the room; it is deleted again (ADR 0007).",
         "security": [
           {
             "ProjectKey": []
@@ -1682,7 +1682,7 @@
         ],
         "responses": {
           "202": {
-            "description": "Successful operation.",
+            "description": "The meeting in state ending or ended.",
             "headers": {
               "Cache-Control": {
                 "description": "Must be no-store.",
@@ -1713,12 +1713,6 @@
           },
           "404": {
             "$ref": "#/components/responses/Error404"
-          },
-          "409": {
-            "$ref": "#/components/responses/Error409"
-          },
-          "429": {
-            "$ref": "#/components/responses/Error429"
           },
           "503": {
             "$ref": "#/components/responses/Error503"

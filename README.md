@@ -7,7 +7,7 @@ meetings through a REST API. The service owns projects, meetings and access rule
 [LiveKit](https://livekit.io/) handles the media.
 
 > **Status: in development.** An organizer and guests can hold a call in the browser
-> on one machine. Ending a meeting, packaging and HTTPS deployment are next.
+> on one machine. Packaging and HTTPS deployment are next.
 > See the [roadmap](docs/ROADMAP.md).
 
 ## What works today
@@ -21,6 +21,9 @@ meetings through a REST API. The service owns projects, meetings and access rule
   organizer who is in the call can admit or reject them.
 - **Media access:** an admitted participant receives a five-minute LiveKit token for
   one meeting. A second tab or device is refused while the first one is active.
+- **Reliable ending:** the organizer or the client application ends a meeting for
+  everyone. Access closes at once; the call is closed in the background and retried
+  after LiveKit outages and server restarts.
 - **Web client:** guest waiting room, organizer's admit and reject controls, device
   preview, the call itself, screen sharing and chat. It resumes after a reload and
   explains expired links and blocked devices.
@@ -58,6 +61,7 @@ Details are in the [architecture document](docs/architecture.md).
 | `GET /v1/project` | Project API key | Current project |
 | `POST /v1/meetings` | Project API key | Create a meeting |
 | `GET /v1/meetings/{meeting_id}` | Project API key | Retrieve a meeting |
+| `POST /v1/meetings/{meeting_id}/end` | Project API key or organizer session | End a meeting permanently |
 | `POST /v1/meetings/{meeting_id}/organizer-access` | Project API key | Issue an organizer ticket |
 | `POST /v1/access/organizer/exchange` | Ticket | Exchange a ticket for a session |
 | `POST /v1/meetings/{meeting_id}/invitations` | Project API key | Create a guest invitation |

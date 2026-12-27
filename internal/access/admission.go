@@ -25,7 +25,7 @@ func (s *MediaService) DecideAdmission(ctx context.Context, session SessionState
 	if !validID(participantID, "par_") || (decision != DecisionAdmit && decision != DecisionReject) {
 		return Participant{}, ErrInvalidInput
 	}
-	if err := requireOrganizer(session, meetingID); err != nil {
+	if err := RequireOrganizer(session, meetingID); err != nil {
 		return Participant{}, err
 	}
 	present, err := s.provider.ParticipantPresent(ctx, meetingID, session.Participant.ID)

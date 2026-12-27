@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import {
   ApiError,
   decideAdmission,
+  endMeeting,
   exchangeInvitation,
   listWaiting,
   readSession,
@@ -24,6 +25,7 @@ vi.mock('./api', async (original) => ({
   readSession: vi.fn(),
   listWaiting: vi.fn(),
   decideAdmission: vi.fn(),
+  endMeeting: vi.fn(),
 }));
 
 // jsdom has no media devices or WebRTC; real media is checked in a browser.
@@ -44,6 +46,7 @@ const media = vi.mocked(requestMediaAccess);
 const read = vi.mocked(readSession);
 const waitingList = vi.mocked(listWaiting);
 const decide = vi.mocked(decideAdmission);
+const end = vi.mocked(endMeeting);
 const access = { server_url: 'ws://media', token: 'join-token' };
 const open: OpenResult = {
   status: 'open',
@@ -65,7 +68,7 @@ function guestState(admission: Participant['admission']): SessionState {
 }
 
 beforeEach(() => {
-  for (const mock of [media, read, waitingList, decide, vi.mocked(exchangeInvitation)]) mock.mockReset();
+  for (const mock of [media, read, waitingList, decide, end, vi.mocked(exchangeInvitation)]) mock.mockReset();
   waitingList.mockResolvedValue({ participants: [] });
   room.props = null;
 });
@@ -228,4 +231,46 @@ test('a guest in the call does not ask for the waiting list', async () => {
   await userEvent.click(await screen.findByRole('button', { name: 'Join meeting' }));
   await screen.findByText('In call');
   expect(waitingList).not.toHaveBeenCalled();
+});
+
+test('the organizer confirms before ending the meeting and can repeat a failed request', async () => {
+  media.mockResolvedValue(access);
+  await join();
+  await userEvent.click(await screen.findByRole('button', { name: 'End meeting' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(end).not.toHaveBeenCalled();
+
+  sessionStorage.setItem('meeting-session', 'ses_1');
+  end.mockRejectedValueOnce(new ApiError(0, 'network'));
+  await userEvent.click(screen.getByRole('button', { name: 'End meeting' }));
+  await userEvent.click(screen.getByRole('button', { name: 'End for everyone' }));
+  expect(await screen.findByText(/Could not end/)).toBeTruthy();
+  expect(screen.getByText('In call')).toBeTruthy();
+
+  end.mockResolvedValueOnce({ id: 'mtg_1', title: 'Planning', state: 'ending' });
+  await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  expect(await screen.findByText(/You ended the meeting/)).toBeTruthy();
+  expect(end).toHaveBeenLastCalledWith('ses_1', 'mtg_1');
+  expect(sessionStorage).toHaveLength(0);
+});
+
+test.each([
+  ['ending', /This meeting has ended/],
+  ['active', /The call was closed/],
+] as const)('a guest whose call closed learns that the meeting is %s', async (state, message) => {
+  media.mockResolvedValue(access);
+  const admitted = guestState('admitted');
+  read.mockResolvedValue({ ...admitted, meeting: { ...admitted.meeting, state } });
+  render(
+    <App
+      opening={Promise.resolve({ status: 'open', session: { token: 'ses_2', state: admitted } })}
+      attemptId="attempt-1"
+    />,
+  );
+  await userEvent.click(await screen.findByRole('button', { name: 'Join meeting' }));
+  await screen.findByText('In call');
+  expect(screen.queryByRole('button', { name: 'End meeting' })).toBeNull();
+  act(() => (room.props?.onDisconnected as (r: DisconnectReason) => void)(DisconnectReason.ROOM_DELETED));
+  expect(await screen.findByText(message)).toBeTruthy();
+  expect(read).toHaveBeenCalledTimes(1);
 });
