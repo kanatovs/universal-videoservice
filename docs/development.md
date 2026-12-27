@@ -356,17 +356,28 @@ powershell -ExecutionPolicy Bypass -File scripts/open-meeting.ps1
 ```
 
 On first use the script creates a "Local demo" project and saves its API key in
-ignored `.tools/demo-api-key`. Every run creates a new meeting. The link works once,
-for 60 seconds; after that, reloading the same tab resumes the session.
+ignored `.tools/demo-api-key`. Every run creates a new meeting. The organizer link
+works once, for 60 seconds; after that, reloading the same tab resumes the session.
+
+The script also prints a guest link that works for 24 hours. Open it in another window
+and enter a name. Join as the organizer, then admit the guest from the list above the
+call. With `-PassThru` the script opens nothing and returns both links as an object.
 
 Vite serves the UI on `127.0.0.1:5173` and forwards `/v1` to `127.0.0.1:8080`. If
 port 8080 is taken, start the server with another `HTTP_ADDR`, set `API_URL` for
 `npm run dev`, and pass `-ApiUrl` to the script, for example
 `http://127.0.0.1:18080`.
 
+While a guest waits, their page and the organizer's list each ask the server every two
+seconds. After a failure the delay doubles up to 30 seconds. Polling stops when the
+guest is admitted, rejected or leaves, and when the organizer leaves the call. A guest
+who leaves the waiting room stays in the organizer's list until the session expires.
+
 How the client treats credentials:
 
-- The ticket arrives in the URL fragment and is removed from the address at once.
+- The ticket or invitation arrives in the URL fragment and is removed from the address
+  at once. An invitation stays in `sessionStorage` until the guest enters a name, so a
+  reload does not lose it. Opening the link again adds a new guest.
 - The session token stays in `sessionStorage` of the tab until it expires or the
   user chooses Finish. LiveKit tokens stay in memory.
 - The connection attempt ID stays in memory, so a duplicated tab is refused while
@@ -380,8 +391,13 @@ join this setup: LiveKit advertises `127.0.0.1` and browsers require HTTPS.
 
 Checked on 2026-12-27 in Edge on Windows with a synthetic camera: preview, two-way
 audio and video with a second test participant, leaving, a competing tab, reload,
-a used link and blocked devices. Real devices, Chrome and screen sharing were not
-checked.
+a used link and blocked devices. The guest scenario was checked the same day with the
+organizer in Edge and guests in Chrome: waiting, admission, rejection, two-way audio and
+video, the organizer leaving and returning, and a guest returning without the organizer.
+Real devices and screen sharing were not checked.
+
+For such scripted checks start the browsers with `--disable-gpu`. Without it, the
+synthetic camera sometimes disappeared, even on a page without this client.
 
 ## LiveKit access experiments (V09)
 

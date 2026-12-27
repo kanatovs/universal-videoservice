@@ -6,8 +6,8 @@ A self-hosted backend, written in Go, that lets other applications add video
 meetings through a REST API. The service owns projects, meetings and access rules;
 [LiveKit](https://livekit.io/) handles the media.
 
-> **Status: in development.** An organizer can open a meeting and join a call from
-> the browser on the local machine. The API for guests is ready; their web pages are next.
+> **Status: in development.** An organizer and guests can hold a call in the browser
+> on one machine. Ending a meeting, packaging and HTTPS deployment are next.
 > See the [roadmap](docs/ROADMAP.md).
 
 ## What works today
@@ -21,8 +21,9 @@ meetings through a REST API. The service owns projects, meetings and access rule
   organizer who is in the call can admit or reject them.
 - **Media access:** an admitted participant receives a five-minute LiveKit token for
   one meeting. A second tab or device is refused while the first one is active.
-- **Web client:** device preview, the call itself, screen sharing and chat. It resumes
-  after a reload and explains expired links and blocked devices.
+- **Web client:** guest waiting room, organizer's admit and reject controls, device
+  preview, the call itself, screen sharing and chat. It resumes after a reload and
+  explains expired links and blocked devices.
 - **LiveKit adapter:** room management, room-scoped tokens and a readiness probe
   that checks real credentials.
 - **Operations:** JSON logs, health and readiness probes, request deadlines and
@@ -38,8 +39,8 @@ React · TypeScript · Vite · Docker Compose · OpenAPI · GitHub Actions
 ```mermaid
 flowchart LR
     Client[Client application backend] -->|API key| API[Go API]
-    Organizer[Web client] -->|ticket, then session| API
-    Organizer <-->|audio and video| LK
+    Web[Web client] -->|ticket or invitation, then session| API
+    Web <-->|audio and video| LK
     API --> DB[(PostgreSQL)]
     API -->|rooms and presence| LK[LiveKit]
 ```

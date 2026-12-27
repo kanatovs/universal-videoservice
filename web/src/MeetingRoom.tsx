@@ -11,11 +11,13 @@ import { deviceErrorMessage } from './messages';
 interface Props {
   access: MediaAccess;
   choices: LocalUserChoices;
+  /** Shown above the call. */
+  lobby?: React.ReactNode;
   onConnectionFailed: () => void;
   onDisconnected: (reason?: DisconnectReason) => void;
 }
 
-export function MeetingRoom({ access, choices, onConnectionFailed, onDisconnected }: Props) {
+export function MeetingRoom({ access, choices, lobby, onConnectionFailed, onDisconnected }: Props) {
   const [deviceError, setDeviceError] = useState<string | null>(null);
   // Fixed for this connection: new objects would make LiveKit reconfigure devices.
   const [media] = useState(() => ({
@@ -42,11 +44,14 @@ export function MeetingRoom({ access, choices, onConnectionFailed, onDisconnecte
       onDisconnected={onDisconnected}
       onError={onError}
     >
-      {deviceError && (
-        <div className="notice" role="alert">
-          {deviceError} <button onClick={() => setDeviceError(null)}>Dismiss</button>
-        </div>
-      )}
+      <div className="overlay">
+        {deviceError && (
+          <div className="notice" role="alert">
+            {deviceError} <button onClick={() => setDeviceError(null)}>Dismiss</button>
+          </div>
+        )}
+        {lobby}
+      </div>
       {/* Includes remote audio playback, chat and screen sharing. */}
       <VideoConference />
     </LiveKitRoom>

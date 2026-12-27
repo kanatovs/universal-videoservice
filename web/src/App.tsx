@@ -1,7 +1,10 @@
 import { PreJoin, type LocalUserChoices } from '@livekit/components-react';
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError, requestMediaAccess, type MediaAccess } from './api';
+import { GuestEntry, WaitingRoom } from './Guest';
+import { Lobby } from './Lobby';
 import { MeetingRoom } from './MeetingRoom';
+import { Message } from './Message';
 import { closedMessages, deviceErrorMessage, disconnectMessage, joinErrorMessage } from './messages';
 import { forgetSession, type OpenResult, type Session } from './session';
 
@@ -11,6 +14,8 @@ const maxAutomaticRetries = 3;
 type View =
   | { step: 'loading' }
   | { step: 'closed'; message: string }
+  | { step: 'invited'; invitation: string }
+  | { step: 'waiting' }
   | { step: 'prepare'; notice?: string }
   | { step: 'joining'; choices: LocalUserChoices }
   | { step: 'call'; choices: LocalUserChoices; access: MediaAccess }
@@ -25,34 +30,52 @@ export function App({ opening, attemptId }: Props) {
   const [session, setSession] = useState<Session | null>(null);
   const [view, setView] = useState<View>({ step: 'loading' });
 
+  const show = useCallback((result: OpenResult) => {
+    switch (result.status) {
+      case 'open':
+        setSession(result.session);
+        setView({ step: result.session.state.participant.admission === 'waiting' ? 'waiting' : 'prepare' });
+        break;
+      case 'invited':
+        setView({ step: 'invited', invitation: result.invitation });
+        break;
+      case 'closed':
+        setView({ step: 'closed', message: closedMessages[result.reason] });
+    }
+  }, []);
+
   useEffect(() => {
     let current = true;
     void opening.then((result) => {
-      if (!current) return;
-      if (result.status === 'open') {
-        setSession(result.session);
-        setView({ step: 'prepare' });
-      } else {
-        setView({ step: 'closed', message: closedMessages[result.reason] });
-      }
+      if (current) show(result);
     });
     return () => {
       current = false;
     };
-  }, [opening]);
+  }, [opening, show]);
+
+  function finish() {
+    forgetSession();
+    setSession(null);
+    setView({ step: 'closed', message: 'You can close this tab.' });
+  }
 
   if (view.step === 'loading') return <Message title="Opening the meeting…" />;
+  if (view.step === 'invited') return <GuestEntry invitation={view.invitation} onResult={show} />;
   if (view.step === 'closed' || session === null) {
     return <Message title="Meeting unavailable" text={view.step === 'closed' ? view.message : ''} />;
   }
 
   const { participant, meeting } = session.state;
   switch (view.step) {
+    case 'waiting':
+      return <WaitingRoom token={session.token} title={meeting.title} onResult={show} onLeave={finish} />;
     case 'prepare':
       return (
         <Prepare
           title={meeting.title}
           name={participant.display_name}
+          admitted={participant.role === 'participant'}
           notice={view.notice}
           onJoin={(choices) => setView({ step: 'joining', choices })}
         />
@@ -79,6 +102,7 @@ export function App({ opening, attemptId }: Props) {
         <MeetingRoom
           access={view.access}
           choices={view.choices}
+          lobby={participant.role === 'organizer' && <Lobby token={session.token} meetingId={meeting.id} />}
           onConnectionFailed={() =>
             setView({ step: 'prepare', notice: 'Could not connect to the call. Try again in a moment.' })
           }
@@ -94,15 +118,7 @@ export function App({ opening, attemptId }: Props) {
           <button className="primary" onClick={() => setView({ step: 'prepare' })}>
             Join again
           </button>
-          <button
-            onClick={() => {
-              forgetSession();
-              setSession(null);
-              setView({ step: 'closed', message: 'You can close this tab.' });
-            }}
-          >
-            Finish
-          </button>
+          <button onClick={finish}>Finish</button>
         </Message>
       );
   }
@@ -111,6 +127,7 @@ export function App({ opening, attemptId }: Props) {
 function Prepare(props: {
   title: string;
   name: string;
+  admitted: boolean;
   notice?: string;
   onJoin: (choices: LocalUserChoices) => void;
 }) {
@@ -121,7 +138,9 @@ function Prepare(props: {
   return (
     <main className="card" data-lk-theme="default">
       <h1>{props.title}</h1>
-      <p>You are joining as {props.name}.</p>
+      <p>
+        {props.admitted && 'The organizer let you in. '}You are joining as {props.name}.
+      </p>
       {notice && (
         <p className="notice" role="alert">
           {notice}
@@ -184,15 +203,5 @@ function Joining(props: {
     >
       <button onClick={props.onCancel}>Cancel</button>
     </Message>
-  );
-}
-
-function Message(props: { title: string; text?: string; children?: React.ReactNode }) {
-  return (
-    <main className="card" aria-live="polite">
-      <h1>{props.title}</h1>
-      {props.text && <p>{props.text}</p>}
-      {props.children && <div className="actions">{props.children}</div>}
-    </main>
   );
 }
