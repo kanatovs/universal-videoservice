@@ -127,15 +127,7 @@ func (s *AccessStore) ExchangeOrganizerTicket(ctx context.Context, ticket, sessi
 	if err != nil {
 		return access.SessionState{}, accessError(err)
 	}
-	var expiresAt time.Time
-	err = tx.QueryRow(ctx, `WITH stamp AS MATERIALIZED (SELECT clock_timestamp() AS now)
-		INSERT INTO app.participant_sessions (id,project_id,meeting_id,participant_id,secret_hash,created_at,expires_at)
-		SELECT $1,$2,$3,$4,$5,now,now+interval '24 hours' FROM stamp RETURNING expires_at`,
-		session.ID, projectID, meetingID, participantID, session.Digest[:]).Scan(&expiresAt)
-	if err != nil {
-		return access.SessionState{}, accessError(err)
-	}
-	result, err := loadSessionState(ctx, tx, session.ID, projectID, meetingID, participantID, expiresAt)
+	result, err := insertSession(ctx, tx, session, projectID, meetingID, participantID)
 	if err != nil {
 		return access.SessionState{}, err
 	}
@@ -143,6 +135,18 @@ func (s *AccessStore) ExchangeOrganizerTicket(ctx context.Context, ticket, sessi
 		return access.SessionState{}, accessError(err)
 	}
 	return result, nil
+}
+
+func insertSession(ctx context.Context, tx pgx.Tx, session access.Credential, projectID, meetingID, participantID string) (access.SessionState, error) {
+	var expiresAt time.Time
+	err := tx.QueryRow(ctx, `WITH stamp AS MATERIALIZED (SELECT clock_timestamp() AS now)
+		INSERT INTO app.participant_sessions (id,project_id,meeting_id,participant_id,secret_hash,created_at,expires_at)
+		SELECT $1,$2,$3,$4,$5,now,now+interval '24 hours' FROM stamp RETURNING expires_at`,
+		session.ID, projectID, meetingID, participantID, session.Digest[:]).Scan(&expiresAt)
+	if err != nil {
+		return access.SessionState{}, accessError(err)
+	}
+	return loadSessionState(ctx, tx, session.ID, projectID, meetingID, participantID, expiresAt)
 }
 
 func (s *AccessStore) ReadSession(ctx context.Context, session access.Credential) (access.SessionState, error) {
@@ -175,7 +179,7 @@ func loadSessionState(ctx context.Context, query accessQuerier, sessionID, proje
 	err := query.QueryRow(ctx, `SELECT p.id,p.meeting_id,p.display_name,p.role,p.admission,
 		m.id,m.project_id,m.title,m.state,m.created_at,m.activated_at,m.ended_at
 		FROM app.participants p JOIN app.meetings m ON m.project_id=p.project_id AND m.id=p.meeting_id
-		WHERE p.project_id=$1 AND p.meeting_id=$2 AND p.id=$3 AND p.role='organizer' AND p.admission='admitted'`,
+		WHERE p.project_id=$1 AND p.meeting_id=$2 AND p.id=$3`,
 		projectID, meetingID, participantID).Scan(&result.Participant.ID, &result.Participant.MeetingID,
 		&result.Participant.DisplayName, &result.Participant.Role, &result.Participant.Admission,
 		&result.Meeting.ID, &result.Meeting.ProjectID, &result.Meeting.Title, &result.Meeting.State,

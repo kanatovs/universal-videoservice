@@ -315,6 +315,28 @@ attempt ID is a retry. Another attempt ID returns 409 `device_active` with
 [ADR 0005](decisions/0005-v10-media-claims.md) for the rules and their limits.
 Without LiveKit configuration this route returns 503 `media_unavailable`.
 
+## Invite and admit a guest (V14, V15)
+
+With `$issued`, `$meeting` and `$session` (the organizer) captured as above:
+
+```powershell
+$api = 'http://127.0.0.1:8080'
+$invitation = Invoke-RestMethod -Method Post -Uri "$api/v1/meetings/$($meeting.id)/invitations" -Headers @{ Authorization = "Bearer $($issued.api_key)" }
+$guest = Invoke-RestMethod -Method Post -Uri "$api/v1/access/guest/exchange" -ContentType 'application/json' -Body (@{ invitation_token = $invitation.invitation_token; display_name = 'Guest' } | ConvertTo-Json -Compress)
+
+$organizer = @{ Authorization = "Bearer $($session.session_token)" }
+(Invoke-RestMethod -Uri "$api/v1/meetings/$($meeting.id)/waiting-participants" -Headers $organizer).participants
+Invoke-RestMethod -Method Post -Uri "$api/v1/meetings/$($meeting.id)/participants/$($guest.participant.id)/admit" -Headers $organizer
+```
+
+The last request returns 409 `organizer_absent` until the organizer is connected to
+the call. Use `reject` instead of `admit` to refuse a guest. The guest polls
+`GET /v1/session`, and after admission requests media access with their own session.
+
+To stop new guests, send `DELETE` to `/v1/meetings/{meeting_id}/invitations/{id}` with
+the project API key. Guests who already used the link keep their sessions. The rules
+are in [ADR 0006](decisions/0006-v14-guest-admission.md).
+
 ## Join from the browser
 
 Requires Node.js 24, applied migrations, the running `media` profile and the Go

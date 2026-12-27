@@ -283,7 +283,7 @@ Suggested branch: `feature/guest-admission`.
 Study: state machines, admission versus presence, authorization races,
 reconnection identity, and eventual consistency.
 
-- [ ] **V14 — Add guest invitations and waiting sessions**
+- [x] **V14 — Add guest invitations and waiting sessions** ([ADR 0006](decisions/0006-v14-guest-admission.md))
   - Scope: project-authorized invitation creation/revocation, opaque expiring
     invitation exchange, guest name validation, waiting participant/session, and
     authenticated status polling. No media token before admission.
@@ -291,10 +291,10 @@ reconnection identity, and eventual consistency.
   - Acceptance: invalid/revoked/expired invitations fail; guest names never
     confer identity or roles; polling cannot enumerate other guests.
   - Verification: Go checks, database-backed invitation and access tests.
-  - Dependencies: V07, V13.
+  - Dependencies: V07. ADR 0006 removed the dependency on V13.
   - Commit: `feat(guests): add invitations and waiting guest sessions`.
 
-- [ ] **V15 — Implement manual admission and rejection**
+- [x] **V15 — Implement manual admission and rejection** ([ADR 0006](decisions/0006-v14-guest-admission.md))
   - Scope: organizer waiting-list API, admit/reject operations, presence checks,
     transactional transitions, and guest media access after admission. Define
     observable host-presence consistency; no claim of instantaneous detection.

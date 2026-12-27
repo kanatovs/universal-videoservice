@@ -33,8 +33,14 @@ func NewHandler(checkReadiness func(context.Context) error, authenticate func(co
 	accessRoutes := accessHandlers{service: sessions}
 	mux.Handle("POST /v1/meetings/{meeting_id}/organizer-access", RequireProject(authenticate, http.HandlerFunc(accessRoutes.issueOrganizer)))
 	mux.HandleFunc("POST /v1/access/organizer/exchange", accessRoutes.exchangeOrganizer)
+	mux.Handle("POST /v1/meetings/{meeting_id}/invitations", RequireProject(authenticate, http.HandlerFunc(accessRoutes.createInvitation)))
+	mux.Handle("DELETE /v1/meetings/{meeting_id}/invitations/{invitation_id}", RequireProject(authenticate, http.HandlerFunc(accessRoutes.revokeInvitation)))
+	mux.HandleFunc("POST /v1/access/guest/exchange", accessRoutes.exchangeInvitation)
 	mux.Handle("GET /v1/session", RequireSession(sessions, http.HandlerFunc(currentSession)))
 	mux.Handle("POST /v1/session/media-access", RequireSession(sessions, issueMediaAccess(mediaAccess)))
+	mux.Handle("GET /v1/meetings/{meeting_id}/waiting-participants", RequireSession(sessions, http.HandlerFunc(accessRoutes.listWaiting)))
+	mux.Handle("POST /v1/meetings/{meeting_id}/participants/{participant_id}/admit", RequireSession(sessions, decideAdmission(mediaAccess, access.DecisionAdmit)))
+	mux.Handle("POST /v1/meetings/{meeting_id}/participants/{participant_id}/reject", RequireSession(sessions, decideAdmission(mediaAccess, access.DecisionReject)))
 	return mux
 }
 
