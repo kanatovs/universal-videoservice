@@ -7,7 +7,7 @@ meetings through a REST API. The service owns projects, meetings and access rule
 [LiveKit](https://livekit.io/) handles the media.
 
 > **Status: in development.** An organizer can open a meeting and join a call from
-> the browser on the local machine. Guest invitations and admission are next.
+> the browser on the local machine. The API for guests is ready; their web pages are next.
 > See the [roadmap](docs/ROADMAP.md).
 
 ## What works today
@@ -17,8 +17,10 @@ meetings through a REST API. The service owns projects, meetings and access rule
 - **Meetings:** create and retrieve meetings that are visible only to their project.
 - **Organizer access:** a single-use 60-second ticket is exchanged for a 24-hour
   session. Consuming the ticket and creating the session is one transaction.
-- **Media access:** the organizer receives a five-minute LiveKit token for one
-  meeting. A second tab or device is refused while the first one is active.
+- **Guests:** a shared 24-hour invitation puts each guest in a waiting list. Only an
+  organizer who is in the call can admit or reject them.
+- **Media access:** an admitted participant receives a five-minute LiveKit token for
+  one meeting. A second tab or device is refused while the first one is active.
 - **Web client:** device preview, the call itself, screen sharing and chat. It resumes
   after a reload and explains expired links and blocked devices.
 - **LiveKit adapter:** room management, room-scoped tokens and a readiness probe
@@ -57,10 +59,16 @@ Details are in the [architecture document](docs/architecture.md).
 | `GET /v1/meetings/{meeting_id}` | Project API key | Retrieve a meeting |
 | `POST /v1/meetings/{meeting_id}/organizer-access` | Project API key | Issue an organizer ticket |
 | `POST /v1/access/organizer/exchange` | Ticket | Exchange a ticket for a session |
+| `POST /v1/meetings/{meeting_id}/invitations` | Project API key | Create a guest invitation |
+| `DELETE /v1/meetings/{meeting_id}/invitations/{invitation_id}` | Project API key | Revoke an invitation |
+| `POST /v1/access/guest/exchange` | Invitation | Join the waiting list as a guest |
 | `GET /v1/session` | Session token | Current participant and meeting |
 | `POST /v1/session/media-access` | Session token | Issue a LiveKit token |
+| `GET /v1/meetings/{meeting_id}/waiting-participants` | Organizer session | List waiting guests |
+| `POST /v1/meetings/{meeting_id}/participants/{participant_id}/admit` | Organizer session | Admit a guest |
+| `POST /v1/meetings/{meeting_id}/participants/{participant_id}/reject` | Organizer session | Reject a guest |
 
-The [OpenAPI document](api/openapi.yaml) also contains drafts of planned routes.
+The [OpenAPI document](api/openapi.yaml) also contains a draft of the planned route that ends a meeting.
 
 ## Quick start
 
@@ -96,8 +104,8 @@ cd web && npm ci && npm run typecheck && npm run lint && npm test -- --run
 ```
 
 CI also runs the integration suite with the race detector against real PostgreSQL
-and LiveKit containers. It covers project isolation, concurrent ticket use, expiry,
-revocation and migration rollback. See [how to run it locally](docs/development.md#verify).
+and LiveKit containers. It covers project isolation, concurrent ticket use, guest
+admission, expiry, revocation and migration rollback. See [how to run it locally](docs/development.md#verify).
 
 ## Known limitations
 

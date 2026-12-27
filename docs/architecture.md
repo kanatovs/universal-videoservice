@@ -17,7 +17,8 @@ its measured limitations and accepted portfolio guarantee decision are in
 [OpenAPI draft](../api/openapi.yaml) describes the initial HTTP boundary; only
 `GET /healthz`, PostgreSQL-backed `GET /readyz`, protected `GET /v1/project`,
 `POST /v1/meetings`, `GET /v1/meetings/{meeting_id}`, organizer access issuance/
-exchange, `GET /v1/session`, `POST /v1/session/media-access` and independent
+exchange, guest invitations, waiting list and admission,
+`GET /v1/session`, `POST /v1/session/media-access` and independent
 `GET /readyz/media` currently exist. All paths are relative to the
 service origin. Current startup and checks are documented in [README](../README.md).
 
@@ -277,15 +278,15 @@ independent random values, with different `otk_`/`ses_` credential prefixes.
 No claim is made that the whole SQL/network path is constant-time.
 
 Session authentication checks expiry/revocation on every request, then loads only
-the stored admitted organizer and scoped meeting. The three-second lookup
+the stored participant and scoped meeting. The three-second lookup
 context inherits cancellation and is canceled before the business handler gets
 the original request context plus verified state. Transaction rollback has its
 own bounded cleanup context. Errors do not contain SQL, input credentials or
 driver details; unknown/invalid/expired/revoked credentials use uniform 401s.
 
 Self-state never returns the session token, external subject or internal project
-ID. It reports media presence as `unknown`, leaving the meeting `created` until
-verified media activation is implemented. A valid session can read closing/ended
+ID. It reports media presence as `unknown`: presence is checked only when it affects
+a decision. A valid session can read closing/ended
 metadata for UI exit handling, while new ticket issuance and exchange are blocked
 there. This read grants no media access. New sessions preserve earlier valid
 sessions; one-device media ownership remains V09/V10. API-key revocation does not
@@ -411,8 +412,8 @@ exchange to the trusted meeting UI; all backend and media secrets stay server-si
 | internal/app | Wiring, startup/shutdown, worker lifecycle | HTTP policy or SQL |
 | internal/config | Environment reading and validation, including optional LiveKit | Secret logging |
 | internal/project | Project/key administration and API-key authentication | Participant roles |
-| internal/access | Implemented: organizer tickets and application sessions; later: guest invitations | Media transport |
-| internal/meeting | Implemented: title/ID rules and meeting create/get; later: lifecycle, admission and permissions | HTTP/SQL/SDK specifics |
+| internal/access | Organizer tickets, guest invitations, application sessions, media claims and admission | Media transport |
+| internal/meeting | Implemented: title/ID rules and meeting create/get; later: lifecycle | HTTP/SQL/SDK specifics |
 | internal/httpapi | Request decoding, authentication middleware, response mapping | Duplicated business rules |
 | internal/postgres | SQL and transaction implementations | HTTP response semantics |
 | internal/media/livekit | Official SDK/API integration, event verification | Independent product policy |
@@ -468,7 +469,7 @@ meeting lifecycle transitions. Avoid globally unique display-name constraints.
 ```mermaid
 stateDiagram-v2
     [*] --> created
-    created --> active: First confirmed organizer media connection
+    created --> active: First admission decision with confirmed organizer presence
     created --> ending: Explicit end
     active --> ending: Explicit end
     ending --> ended: Media termination confirmed under verified policy
@@ -520,7 +521,8 @@ participant sessions on browser routes; media tokens cannot authenticate the API
 4. UI previews devices and requests media access with the application session.
 5. Application checks meeting state and connection ownership, then signs explicit
    LiveKit grants; no room-admin server credential is sent to the browser.
-6. Confirmed LiveKit organizer presence activates the meeting and enables admission.
+6. Confirmed LiveKit organizer presence enables admission. The first admission
+   decision that confirms it activates the meeting.
 
 ### Guest admission
 
@@ -535,8 +537,8 @@ participant sessions on browser routes; media tokens cannot authenticate the API
 
 Organizer presence is based on authenticated media observation, not a browser
 boolean. If presence is unknown, refuse new admission until confirmed. Webhooks
-may be late; V15 defines a bounded freshness policy and direct media confirmation
-when needed. The presence check cannot eliminate every network race: if host
+may be late, so admission asks LiveKit directly; see
+[ADR 0006](decisions/0006-v14-guest-admission.md). The presence check cannot eliminate every network race: if host
 disconnects after a valid admission decision, the existing admission stands.
 
 ### Reconnect and device ownership

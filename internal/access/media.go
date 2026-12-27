@@ -53,9 +53,11 @@ type MediaClaimRequest struct {
 	Replace *MediaClaim
 }
 
-// MediaRepository rechecks the session and CheckMediaPolicy atomically with the claim.
+// MediaRepository rechecks the caller's session and the meeting state atomically
+// with each change. ClaimMedia also applies CheckMediaPolicy.
 type MediaRepository interface {
 	ClaimMedia(context.Context, MediaClaimRequest) (Participant, error)
+	DecideAdmission(context.Context, AdmissionRequest) (Participant, error)
 }
 
 type MediaProvider interface {

@@ -37,8 +37,9 @@ func TestMediaPolicy(t *testing.T) {
 }
 
 type fakeClaims struct {
-	results  []error
-	requests []access.MediaClaimRequest
+	results   []error
+	requests  []access.MediaClaimRequest
+	decisions []access.AdmissionRequest
 }
 
 func (f *fakeClaims) ClaimMedia(_ context.Context, request access.MediaClaimRequest) (access.Participant, error) {
@@ -48,6 +49,11 @@ func (f *fakeClaims) ClaimMedia(_ context.Context, request access.MediaClaimRequ
 		return access.Participant{}, err
 	}
 	return access.Participant{ID: "par_one", MeetingID: "mtg_one", DisplayName: "Organizer"}, nil
+}
+
+func (f *fakeClaims) DecideAdmission(_ context.Context, request access.AdmissionRequest) (access.Participant, error) {
+	f.decisions = append(f.decisions, request)
+	return access.Participant{ID: request.ParticipantID, Admission: string(request.Decision)}, nil
 }
 
 type fakeMedia struct {

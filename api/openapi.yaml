@@ -3,7 +3,7 @@
   "info": {
     "title": "Universal Video Conferencing Platform API",
     "version": "0.1.0-draft",
-    "description": "Implemented through V10. Existing project, meeting, organizer access and session routes and POST /v1/session/media-access are implemented. GET /readyz/media independently checks optional configured LiveKit credentials/connectivity. Guest, admission, termination and other draft operations remain unimplemented."
+    "description": "Implemented through V15, except V13. Project, meeting, organizer access, guest invitation, session, waiting-list, admission and media access routes are implemented. GET /readyz/media independently checks optional configured LiveKit credentials/connectivity. POST /v1/meetings/{meeting_id}/end remains an unimplemented draft."
   },
   "servers": [
     {
@@ -941,7 +941,7 @@
       "post": {
         "operationId": "createInvitation",
         "summary": "Create a shared 24-hour guest invitation",
-        "description": "Lifetime is fixed at 86400 seconds from creation. No lifetime override or request body. Display/share secret only in the controlled invitation fragment. Does not grant admission.",
+        "description": "Lifetime is fixed at 24 hours from creation; no override or request body. The link is shared: many guests may use it. Put the secret only in a URL fragment. Does not grant admission.",
         "security": [
           {
             "ProjectKey": []
@@ -975,17 +975,29 @@
           "401": {
             "$ref": "#/components/responses/Error401"
           },
-          "403": {
-            "$ref": "#/components/responses/Error403"
-          },
           "404": {
             "$ref": "#/components/responses/Error404"
           },
           "409": {
-            "$ref": "#/components/responses/Error409"
-          },
-          "429": {
-            "$ref": "#/components/responses/Error429"
+            "description": "meeting_closed: the meeting is ending or ended.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Must be no-store.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "503": {
             "$ref": "#/components/responses/Error503"
@@ -1005,7 +1017,7 @@
       "delete": {
         "operationId": "revokeInvitation",
         "summary": "Revoke a project-scoped guest invitation",
-        "description": "Prevents new exchanges; existing participant sessions are unaffected. Repeated revocation of a known scoped invitation is successful.",
+        "description": "Prevents new exchanges; existing participant sessions are unaffected. Repeated revocation succeeds. An absent or foreign invitation uses the same 404.",
         "security": [
           {
             "ProjectKey": []
@@ -1021,17 +1033,8 @@
           "401": {
             "$ref": "#/components/responses/Error401"
           },
-          "403": {
-            "$ref": "#/components/responses/Error403"
-          },
           "404": {
             "$ref": "#/components/responses/Error404"
-          },
-          "409": {
-            "$ref": "#/components/responses/Error409"
-          },
-          "429": {
-            "$ref": "#/components/responses/Error429"
           },
           "503": {
             "$ref": "#/components/responses/Error503"
@@ -1043,7 +1046,7 @@
       "post": {
         "operationId": "exchangeGuestInvitation",
         "summary": "Create a waiting guest session",
-        "description": "Validate the invitation secret, expiry, revocation and meeting state. Create a waiting participant. Names confer no identity or role. Invalid credentials return uniform 401. A new exchange creates a new admission request; it is not a reconnect mechanism.",
+        "description": "Validate the display name, then the invitation secret, expiry, revocation and meeting state. Always creates a new waiting participant with a 24-hour session. Names confer no identity or role. Every unusable invitation returns the same 401. Not a reconnect mechanism: a returning guest keeps using the session.",
         "security": [],
         "requestBody": {
           "required": true,
@@ -1053,7 +1056,9 @@
                 "$ref": "#/components/schemas/GuestExchangeRequest"
               }
             }
-          }
+          },
+          "description": "UTF-8 application/json; exactly the defined case-sensitive fields, no duplicate or trailing values; limit 8192 bytes.",
+          "x-max-body-bytes": 8192
         },
         "responses": {
           "201": {
@@ -1083,17 +1088,82 @@
           "401": {
             "$ref": "#/components/responses/Error401"
           },
-          "403": {
-            "$ref": "#/components/responses/Error403"
-          },
-          "404": {
-            "$ref": "#/components/responses/Error404"
-          },
           "409": {
-            "$ref": "#/components/responses/Error409"
+            "description": "lobby_full: 100 guests with live sessions already wait for this meeting.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Must be no-store.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
-          "429": {
-            "$ref": "#/components/responses/Error429"
+          "413": {
+            "description": "request_too_large: body exceeds 8192 bytes.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Request-ID": {
+                "description": "Generated by the server; error request_id matches this value.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "unsupported_media_type: application/json required.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Request-ID": {
+                "description": "Generated by the server; error request_id matches this value.",
+                "schema": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "503": {
             "$ref": "#/components/responses/Error503"
@@ -1105,7 +1175,7 @@
       "get": {
         "operationId": "getParticipantState",
         "summary": "Retrieve the caller's meeting and admission state",
-        "description": "Authenticate one bounded Authorization bearer header and return only its stored participant/meeting. Project, meeting and role selectors in headers/query cannot override identity. Session expiry/revocation is checked each request, without refresh. API keys and tickets cannot authenticate here. Three-second lookup deadline; downstream handler keeps the original request context. A still-valid session may observe closing/ended metadata; this is not new media access. V07 presence is always unknown.",
+        "description": "Authenticate one bounded Authorization bearer header and return only its stored participant/meeting. Project, meeting and role selectors in headers/query cannot override identity. Session expiry/revocation is checked each request, without refresh. API keys and tickets cannot authenticate here. Three-second lookup deadline; downstream handler keeps the original request context. A still-valid session may observe closing/ended metadata; this is not new media access. Presence is always unknown.",
         "security": [
           {
             "ParticipantSession": []
@@ -1298,31 +1368,10 @@
       "get": {
         "operationId": "listWaitingParticipants",
         "summary": "List waiting guests as the organizer",
-        "description": "Only the meeting organizer may enumerate waiting guests. List visibility does not itself prove current media presence or authorize admission.",
+        "description": "Only the organizer of this meeting may list waiting guests, in arrival order. Guests whose session ended are omitted. Poll about every two seconds. The list itself does not prove presence or authorize admission.",
         "security": [
           {
             "ParticipantSession": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "limit",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 100,
-              "default": 50
-            }
-          },
-          {
-            "name": "cursor",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 512
-            }
           }
         ],
         "responses": {
@@ -1354,16 +1403,28 @@
             "$ref": "#/components/responses/Error401"
           },
           "403": {
-            "$ref": "#/components/responses/Error403"
+            "description": "organizer_required.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Must be no-store.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "404": {
             "$ref": "#/components/responses/Error404"
-          },
-          "409": {
-            "$ref": "#/components/responses/Error409"
-          },
-          "429": {
-            "$ref": "#/components/responses/Error429"
           },
           "503": {
             "$ref": "#/components/responses/Error503"
@@ -1383,7 +1444,7 @@
       "post": {
         "operationId": "admitParticipant",
         "summary": "Manually admit a waiting guest",
-        "description": "Organizer must have verified media presence; meeting must be active. Unknown presence fails safely. Repeating the same admitted outcome is idempotent, but still requires caller authorization. Conflicting terminal admission decisions return 409.",
+        "description": "The organizer must be present in LiveKit at the time of the request. The first decision activates a created meeting. Repeating the same decision succeeds; the opposite one returns 409. The guest then requests media access with their own session.",
         "security": [
           {
             "ParticipantSession": []
@@ -1418,19 +1479,70 @@
             "$ref": "#/components/responses/Error401"
           },
           "403": {
-            "$ref": "#/components/responses/Error403"
+            "description": "organizer_required.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Must be no-store.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "404": {
             "$ref": "#/components/responses/Error404"
           },
           "409": {
-            "$ref": "#/components/responses/Error409"
-          },
-          "429": {
-            "$ref": "#/components/responses/Error429"
+            "description": "organizer_absent, admission_conflict or meeting_closed.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Must be no-store.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "503": {
-            "$ref": "#/components/responses/Error503"
+            "description": "media_unavailable when organizer presence cannot be confirmed; service_unavailable when storage fails.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Must be no-store.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -1447,7 +1559,7 @@
       "post": {
         "operationId": "rejectParticipant",
         "summary": "Reject a waiting guest",
-        "description": "Only the meeting organizer with verified media presence may decide. Repeating rejection is idempotent. Wrong meeting/target scope returns 404. Never reject the organizer using this guest action.",
+        "description": "Same authorization and presence rules as admit. A rejected guest never receives media access. The organizer cannot be a target: 404.",
         "security": [
           {
             "ParticipantSession": []
@@ -1482,19 +1594,70 @@
             "$ref": "#/components/responses/Error401"
           },
           "403": {
-            "$ref": "#/components/responses/Error403"
+            "description": "organizer_required.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Must be no-store.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "404": {
             "$ref": "#/components/responses/Error404"
           },
           "409": {
-            "$ref": "#/components/responses/Error409"
-          },
-          "429": {
-            "$ref": "#/components/responses/Error429"
+            "description": "organizer_absent, admission_conflict or meeting_closed.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Must be no-store.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "503": {
-            "$ref": "#/components/responses/Error503"
+            "description": "media_unavailable when organizer presence cannot be confirmed; service_unavailable when storage fails.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Must be no-store.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -1766,7 +1929,7 @@
         "type": "http",
         "scheme": "bearer",
         "bearerFormat": "ses_<32 lowercase hex>.<64 lowercase hex>",
-        "description": "Application bearer session for one stored project/meeting/participant, fixed 24-hour lifetime from exchange, checked for expiry/revocation on every request. Header only, never a URL credential. Cannot substitute for a project key or organizer ticket. V07 supports organizer self-state; media/device access is deferred."
+        "description": "Application bearer session for one stored project/meeting/participant, fixed 24-hour lifetime from exchange, checked for expiry/revocation on every request. Header only, never a URL credential. Cannot substitute for a project key or organizer ticket. Used by organizers and guests; the stored role and admission decide what is allowed."
       }
     },
     "parameters": {
@@ -1798,9 +1961,9 @@
         "required": true,
         "schema": {
           "type": "string",
-          "minLength": 1,
-          "maxLength": 128,
-          "pattern": "^[A-Za-z0-9_-]+$"
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^inv_[0-9a-f]{32}$"
         }
       }
     },
@@ -2137,14 +2300,13 @@
         "properties": {
           "invitation_token": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 4096,
-            "writeOnly": true
+            "writeOnly": true,
+            "description": "Opaque invitation secret in the JSON POST body only."
           },
           "display_name": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 100
+            "description": "Trim surrounding Unicode whitespace, then require 1-100 Unicode code points without control characters."
           }
         }
       },
@@ -2161,14 +2323,14 @@
         "properties": {
           "id": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 128
+            "pattern": "^inv_[0-9a-f]{32}$"
           },
           "invitation_token": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 8192,
-            "description": "Sensitive bearer credential. Never log, cache, or place in query parameters."
+            "minLength": 101,
+            "maxLength": 101,
+            "pattern": "^inv_[0-9a-f]{32}\\.[0-9a-f]{64}$",
+            "description": "Creation-only shared bearer secret. Never log, cache, or put in a URL path or query."
           },
           "created_at": {
             "type": "string",
@@ -2240,7 +2402,7 @@
             "$ref": "#/components/schemas/Participant"
           }
         },
-        "description": "Returned only after successful atomic ticket consumption and session insertion. New sessions retain earlier valid sessions. A failed/ambiguous response has no credential readback; obtain a new ticket through the trusted backend."
+        "description": "Returned only after successful atomic ticket consumption or invitation exchange and session insertion. New sessions retain earlier valid sessions. A failed/ambiguous response has no credential readback; an organizer obtains a new ticket through the trusted backend, a guest repeats the exchange."
       },
       "SessionState": {
         "type": "object",
@@ -2271,7 +2433,7 @@
             "format": "date-time"
           }
         },
-        "description": "Caller-scoped public participant and meeting metadata. V07 returns organizer_presence=unknown because media observation is not implemented. A valid session can read terminal meeting state; this grants no new access to a closing/ended meeting."
+        "description": "Caller-scoped public participant and meeting metadata. Guests poll it to learn their admission. organizer_presence is always unknown: presence is checked only when it affects a decision. A valid session can read terminal meeting state; this grants no new access."
       },
       "MediaAccessRequest": {
         "type": "object",
@@ -2324,8 +2486,7 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "participants",
-          "next_cursor"
+          "participants"
         ],
         "properties": {
           "participants": {
@@ -2334,11 +2495,6 @@
             "items": {
               "$ref": "#/components/schemas/Participant"
             }
-          },
-          "next_cursor": {
-            "type": "string",
-            "nullable": true,
-            "maxLength": 512
           }
         }
       },

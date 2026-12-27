@@ -12,6 +12,7 @@ import (
 type repositoryStub struct {
 	calls int
 	grant OrganizerGrant
+	guest GuestGrant
 	err   error
 }
 
@@ -29,6 +30,27 @@ func (r *repositoryStub) ExchangeOrganizerTicket(context.Context, Credential, Cr
 func (r *repositoryStub) ReadSession(context.Context, Credential) (SessionState, error) {
 	r.calls++
 	return SessionState{}, r.err
+}
+
+func (r *repositoryStub) CreateInvitation(context.Context, InvitationGrant) (time.Time, time.Time, error) {
+	r.calls++
+	return time.Time{}, time.Time{}, r.err
+}
+
+func (r *repositoryStub) RevokeInvitation(context.Context, string, string, string) error {
+	r.calls++
+	return r.err
+}
+
+func (r *repositoryStub) ExchangeInvitation(_ context.Context, grant GuestGrant) (SessionState, error) {
+	r.calls++
+	r.guest = grant
+	return SessionState{}, r.err
+}
+
+func (r *repositoryStub) ListWaiting(context.Context, string, string) ([]Participant, error) {
+	r.calls++
+	return nil, r.err
 }
 
 func TestIssueOrganizerValidatesAndReturnsSecretOnlyAfterPersistence(t *testing.T) {

@@ -15,7 +15,7 @@ import (
 )
 
 var (
-	ErrInvalidInput      = errors.New("invalid organizer access input")
+	ErrInvalidInput      = errors.New("invalid access input")
 	ErrNotFound          = errors.New("meeting not found")
 	ErrClosed            = errors.New("meeting is closed to new access")
 	ErrOrganizerConflict = errors.New("meeting already has a different organizer")
@@ -73,6 +73,10 @@ type Repository interface {
 	IssueOrganizerTicket(context.Context, OrganizerGrant) (time.Time, error)
 	ExchangeOrganizerTicket(context.Context, Credential, Credential) (SessionState, error)
 	ReadSession(context.Context, Credential) (SessionState, error)
+	CreateInvitation(context.Context, InvitationGrant) (createdAt, expiresAt time.Time, err error)
+	RevokeInvitation(ctx context.Context, projectID, meetingID, invitationID string) error
+	ExchangeInvitation(context.Context, GuestGrant) (SessionState, error)
+	ListWaiting(ctx context.Context, projectID, meetingID string) ([]Participant, error)
 }
 
 type Service struct {

@@ -67,6 +67,10 @@ func (h accessHandlers) exchangeOrganizer(w http.ResponseWriter, r *http.Request
 		writeAccessError(w, err)
 		return
 	}
+	writeIssuedSession(w, issued)
+}
+
+func writeIssuedSession(w http.ResponseWriter, issued access.IssuedSession) {
 	writeAccessJSON(w, http.StatusCreated, struct {
 		SessionToken string              `json:"session_token"`
 		ExpiresAt    time.Time           `json:"expires_at"`
@@ -203,6 +207,18 @@ func writeAccessError(w http.ResponseWriter, err error) {
 		writeAPIError(w, http.StatusBadRequest, "invalid_request", "Invalid access request.")
 	case errors.Is(err, access.ErrNotFound):
 		writeAPIError(w, http.StatusNotFound, "not_found", "Meeting not found.")
+	case errors.Is(err, access.ErrInvitationNotFound):
+		writeAPIError(w, http.StatusNotFound, "not_found", "Invitation not found.")
+	case errors.Is(err, access.ErrParticipantNotFound):
+		writeAPIError(w, http.StatusNotFound, "not_found", "Participant not found.")
+	case errors.Is(err, access.ErrOrganizerRequired):
+		writeAPIError(w, http.StatusForbidden, "organizer_required", "Only the meeting organizer may do this.")
+	case errors.Is(err, access.ErrOrganizerAbsent):
+		writeAPIError(w, http.StatusConflict, "organizer_absent", "Join the meeting before deciding on guests.")
+	case errors.Is(err, access.ErrAdmissionConflict):
+		writeAPIError(w, http.StatusConflict, "admission_conflict", "A different decision was already made for this participant.")
+	case errors.Is(err, access.ErrLobbyFull):
+		writeAPIError(w, http.StatusConflict, "lobby_full", "Too many guests are waiting for this meeting.")
 	case errors.Is(err, access.ErrClosed):
 		writeAPIError(w, http.StatusConflict, "meeting_closed", "Meeting is closed to new access.")
 	case errors.Is(err, access.ErrOrganizerConflict):
