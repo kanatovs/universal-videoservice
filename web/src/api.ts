@@ -4,6 +4,7 @@ export interface Participant {
   id: string;
   display_name: string;
   role: 'organizer' | 'participant';
+  admission: 'waiting' | 'admitted' | 'rejected';
 }
 
 export interface SessionState {
@@ -49,6 +50,10 @@ async function request<T>(path: string, init: RequestInit): Promise<T> {
   return body as T;
 }
 
+function get(token: string, signal?: AbortSignal): RequestInit {
+  return { headers: { Authorization: `Bearer ${token}` }, signal };
+}
+
 function post(body: unknown, token?: string, signal?: AbortSignal): RequestInit {
   return {
     method: 'POST',
@@ -65,8 +70,34 @@ export function exchangeTicket(ticket: string) {
   return request<{ session_token: string }>('/v1/access/organizer/exchange', post({ ticket }));
 }
 
-export function readSession(token: string) {
-  return request<SessionState>('/v1/session', { headers: { Authorization: `Bearer ${token}` } });
+export function exchangeInvitation(invitation: string, displayName: string) {
+  return request<{ session_token: string }>(
+    '/v1/access/guest/exchange',
+    post({ invitation_token: invitation, display_name: displayName }),
+  );
+}
+
+export function readSession(token: string, signal?: AbortSignal) {
+  return request<SessionState>('/v1/session', get(token, signal));
+}
+
+export function listWaiting(token: string, meetingId: string, signal?: AbortSignal) {
+  return request<{ participants: Participant[] }>(
+    `/v1/meetings/${meetingId}/waiting-participants`,
+    get(token, signal),
+  );
+}
+
+export function decideAdmission(
+  token: string,
+  meetingId: string,
+  participantId: string,
+  decision: 'admit' | 'reject',
+) {
+  return request<Participant>(`/v1/meetings/${meetingId}/participants/${participantId}/${decision}`, {
+    method: 'POST',
+    ...get(token),
+  });
 }
 
 export function requestMediaAccess(token: string, attemptId: string, signal?: AbortSignal) {

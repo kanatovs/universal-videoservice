@@ -306,7 +306,7 @@ reconnection identity, and eventual consistency.
   - Dependencies: V14, V09.
   - Commit: `feat(admission): add organizer-controlled guest admission`.
 
-- [ ] **V16 — Add guest lobby and organizer admission UI**
+- [x] **V16 — Add guest lobby and organizer admission UI**
   - Scope: invitation entry, display name, waiting/rejected/admitted screens,
     cancellable bounded polling, and organizer admit/reject controls.
   - Files: `web/src/features/join/`, `lobby/`, meeting controls and API client.

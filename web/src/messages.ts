@@ -5,7 +5,9 @@ import type { OpenResult } from './session';
 export const closedMessages: Record<Extract<OpenResult, { status: 'closed' }>['reason'], string> = {
   'no-link': 'Open the meeting from the link in your application.',
   'expired-link': 'This link has expired or was already used. Request a new one in your application.',
-  'expired-session': 'Your session has expired. Request a new link in your application.',
+  'expired-invitation': 'This invitation is no longer valid. Ask the organizer for a new one.',
+  'expired-session': 'Your session has expired. Open the meeting from a new link.',
+  rejected: 'The organizer did not let you in.',
   ended: 'This meeting has ended.',
   unavailable: 'The meeting service is unavailable. Check your connection and reload the page.',
 };
@@ -22,6 +24,27 @@ export function joinErrorMessage(error: unknown): string {
     }
   }
   return 'Could not join the meeting. Try again in a moment.';
+}
+
+export function guestErrorMessage(error: unknown): string {
+  if (error instanceof ApiError) {
+    switch (error.code) {
+      case 'invalid_request':
+        return 'Enter a name of up to 100 characters.';
+      case 'lobby_full':
+        return 'Too many guests are waiting for this meeting. Try again later.';
+      case 'network':
+        return 'No connection to the meeting service. Check your network and try again.';
+    }
+  }
+  return 'Could not ask to join. Try again in a moment.';
+}
+
+export function admissionErrorMessage(error: unknown): string {
+  if (error instanceof ApiError && error.code === 'organizer_absent') {
+    return 'You are not connected to the call yet. Wait for the connection, then try again.';
+  }
+  return 'Could not save the decision. Try again in a moment.';
 }
 
 export function deviceErrorMessage(error: Error): string {

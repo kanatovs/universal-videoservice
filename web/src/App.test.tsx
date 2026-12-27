@@ -2,7 +2,16 @@ import { act, cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ConnectionError, DisconnectReason } from 'livekit-client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { ApiError, requestMediaAccess } from './api';
+import {
+  ApiError,
+  decideAdmission,
+  exchangeInvitation,
+  listWaiting,
+  readSession,
+  requestMediaAccess,
+  type Participant,
+  type SessionState,
+} from './api';
 import { App } from './App';
 import type { OpenResult } from './session';
 
@@ -11,6 +20,10 @@ const room = vi.hoisted(() => ({ props: null as null | Record<string, unknown> }
 vi.mock('./api', async (original) => ({
   ...(await original<typeof import('./api')>()),
   requestMediaAccess: vi.fn(),
+  exchangeInvitation: vi.fn(),
+  readSession: vi.fn(),
+  listWaiting: vi.fn(),
+  decideAdmission: vi.fn(),
 }));
 
 // jsdom has no media devices or WebRTC; real media is checked in a browser.
@@ -28,20 +41,32 @@ vi.mock('@livekit/components-react', () => ({
 }));
 
 const media = vi.mocked(requestMediaAccess);
+const read = vi.mocked(readSession);
+const waitingList = vi.mocked(listWaiting);
+const decide = vi.mocked(decideAdmission);
 const access = { server_url: 'ws://media', token: 'join-token' };
 const open: OpenResult = {
   status: 'open',
   session: {
     token: 'ses_1',
     state: {
-      participant: { id: 'par_1', display_name: 'Ann', role: 'organizer' },
+      participant: { id: 'par_1', display_name: 'Ann', role: 'organizer', admission: 'admitted' },
       meeting: { id: 'mtg_1', title: 'Planning', state: 'created' },
     },
   },
 };
 
+function guest(admission: Participant['admission'], name = 'Bob', id = 'par_2'): Participant {
+  return { id, display_name: name, role: 'participant', admission };
+}
+
+function guestState(admission: Participant['admission']): SessionState {
+  return { participant: guest(admission), meeting: { id: 'mtg_1', title: 'Planning', state: 'active' } };
+}
+
 beforeEach(() => {
-  media.mockReset();
+  for (const mock of [media, read, waitingList, decide, vi.mocked(exchangeInvitation)]) mock.mockReset();
+  waitingList.mockResolvedValue({ participants: [] });
   room.props = null;
 });
 
@@ -111,4 +136,96 @@ test('a device failure keeps the call open; a connection failure does not', asyn
   expect(screen.getByText('In call')).toBeTruthy();
   report(ConnectionError.serverUnreachable('offline'));
   expect(screen.getByRole('alert').textContent).toMatch(/Could not connect/);
+});
+
+const waiting: OpenResult = { status: 'open', session: { token: 'ses_2', state: guestState('waiting') } };
+
+test('a guest gives a name, waits, and may join after admission', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  vi.mocked(exchangeInvitation).mockResolvedValue({ session_token: 'ses_2' });
+  read.mockResolvedValue(guestState('waiting'));
+  render(<App opening={Promise.resolve({ status: 'invited', invitation: 'inv' })} attemptId="attempt-1" />);
+  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+  await user.type(await screen.findByLabelText('Your name'), 'Bob');
+  await user.click(screen.getByRole('button', { name: 'Ask to join' }));
+  expect(await screen.findByText(/Waiting for the organizer/)).toBeTruthy();
+  expect(exchangeInvitation).toHaveBeenCalledWith('inv', 'Bob');
+  expect(media).not.toHaveBeenCalled();
+
+  read.mockResolvedValue(guestState('admitted'));
+  await act(() => vi.advanceTimersByTimeAsync(2100));
+  expect(await screen.findByText(/let you in/)).toBeTruthy();
+  const reads = read.mock.calls.length;
+  await act(() => vi.advanceTimersByTimeAsync(10_000));
+  expect(read).toHaveBeenCalledTimes(reads);
+});
+
+test('a guest can correct a failed request', async () => {
+  vi.mocked(exchangeInvitation).mockRejectedValue(new ApiError(409, 'lobby_full'));
+  render(<App opening={Promise.resolve({ status: 'invited', invitation: 'inv' })} attemptId="attempt-1" />);
+  await userEvent.type(await screen.findByLabelText('Your name'), 'Bob');
+  await userEvent.click(screen.getByRole('button', { name: 'Ask to join' }));
+  expect((await screen.findByRole('alert')).textContent).toMatch(/Too many guests/);
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Ask to join' }).disabled).toBe(false);
+});
+
+test('waiting survives an outage with growing delays and ends on rejection', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  read.mockRejectedValue(new ApiError(0, 'network'));
+  render(<App opening={Promise.resolve(waiting)} attemptId="attempt-1" />);
+  expect(await screen.findByText(/No connection/)).toBeTruthy();
+  // Requests at 0, 4, 12, 28 and 58 seconds instead of every two.
+  await act(() => vi.advanceTimersByTimeAsync(57_000));
+  expect(read).toHaveBeenCalledTimes(4);
+  read.mockResolvedValue(guestState('rejected'));
+  await act(() => vi.advanceTimersByTimeAsync(2_000));
+  expect(await screen.findByText(/did not let you in/)).toBeTruthy();
+});
+
+test('leaving the waiting room stops polling', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  read.mockResolvedValue(guestState('waiting'));
+  render(<App opening={Promise.resolve(waiting)} attemptId="attempt-1" />);
+  await userEvent
+    .setup({ advanceTimers: vi.advanceTimersByTime })
+    .click(await screen.findByRole('button', { name: 'Leave' }));
+  const reads = read.mock.calls.length;
+  await act(() => vi.advanceTimersByTimeAsync(10_000));
+  expect(read).toHaveBeenCalledTimes(reads);
+  expect(screen.getByText('You can close this tab.')).toBeTruthy();
+});
+
+test('the organizer admits and rejects waiting guests during the call', async () => {
+  media.mockResolvedValue(access);
+  waitingList.mockResolvedValue({ participants: [guest('waiting'), guest('waiting', 'Eve', 'par_3')] });
+  await join();
+  expect(await screen.findByText('Waiting to join: 2')).toBeTruthy();
+
+  decide.mockRejectedValueOnce(new ApiError(409, 'organizer_absent'));
+  await userEvent.click(screen.getByRole('button', { name: 'Admit Bob' }));
+  expect((await screen.findByRole('alert')).textContent).toMatch(/not connected/);
+  expect(screen.getByText('Bob')).toBeTruthy();
+
+  decide.mockResolvedValue(guest('admitted'));
+  await userEvent.click(screen.getByRole('button', { name: 'Admit Bob' }));
+  expect(decide).toHaveBeenLastCalledWith('ses_1', 'mtg_1', 'par_2', 'admit');
+  expect(await screen.findByText('Waiting to join: 1')).toBeTruthy();
+
+  decide.mockRejectedValueOnce(new ApiError(409, 'admission_conflict'));
+  await userEvent.click(screen.getByRole('button', { name: 'Reject Eve' }));
+  expect(decide).toHaveBeenLastCalledWith('ses_1', 'mtg_1', 'par_3', 'reject');
+  expect(screen.queryByText('Eve')).toBeNull();
+});
+
+test('a guest in the call does not ask for the waiting list', async () => {
+  media.mockResolvedValue(access);
+  render(
+    <App
+      opening={Promise.resolve({ status: 'open', session: { token: 'ses_2', state: guestState('admitted') } })}
+      attemptId="attempt-1"
+    />,
+  );
+  await userEvent.click(await screen.findByRole('button', { name: 'Join meeting' }));
+  await screen.findByText('In call');
+  expect(waitingList).not.toHaveBeenCalled();
 });

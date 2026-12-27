@@ -1,11 +1,11 @@
-# Creates a meeting in the local demo project and opens it as the organizer.
+# Creates a meeting in the local demo project, opens it as the organizer and prints a guest link.
 # Requires a migrated database, the Go server and the web client to be running.
 param(
     [string]$Title = 'Demo meeting',
     [string]$Name = 'Organizer',
     [string]$ApiUrl = 'http://127.0.0.1:8080',
     [string]$WebUrl = 'http://127.0.0.1:5173',
-    # Returns the single-use link instead of opening a browser.
+    # Returns both links as an object instead of opening a browser.
     [switch]$PassThru
 )
 
@@ -59,7 +59,11 @@ catch {
     throw
 }
 $access = Invoke-Api "/v1/meetings/$($meeting.id)/organizer-access" @{ external_subject = 'local-demo'; display_name = $Name }
-$link = "$WebUrl/#ticket=$($access.ticket)"
-if ($PassThru) { return $link }
-Start-Process $link
-Write-Host "Opened '$Title'. The link works once, for 60 seconds."
+$invitation = Invoke-Api "/v1/meetings/$($meeting.id)/invitations" @{}
+$organizerLink = "$WebUrl/#ticket=$($access.ticket)"
+$guestLink = "$WebUrl/#invitation=$($invitation.invitation_token)"
+if ($PassThru) { return [pscustomobject]@{ OrganizerLink = $organizerLink; GuestLink = $guestLink } }
+Start-Process $organizerLink
+Write-Host "Opened '$Title'. The organizer link works once, for 60 seconds."
+Write-Host 'Guest link for the next 24 hours; open it in another window:'
+Write-Host $guestLink

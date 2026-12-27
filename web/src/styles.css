@@ -39,6 +39,7 @@ body {
 }
 
 .actions button,
+.lobby button,
 .notice button {
   padding: 0.6rem 1rem;
   border: 1px solid #555;
@@ -49,7 +50,14 @@ body {
   cursor: pointer;
 }
 
-.actions .primary {
+.actions button:disabled,
+.lobby button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.actions .primary,
+.lobby .primary {
   border-color: #1f8cf9;
   background: #1467bd;
 }
@@ -60,13 +68,68 @@ body {
   background: #4a3410;
 }
 
-.room .notice {
+.room {
+  position: relative;
+}
+
+.overlay {
   position: absolute;
   z-index: 10;
   top: 1rem;
   left: 50%;
-  width: min(36rem, calc(100% - 4rem));
+  display: grid;
+  gap: 0.5rem;
+  width: min(28rem, calc(100% - 2rem));
   transform: translateX(-50%);
+}
+
+.guest-form label {
+  display: block;
+  margin: 1.5rem 0 0.4rem;
+}
+
+.guest-form input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid #777;
+  border-radius: 0.5rem;
+  background: #1c1c1c;
+  color: inherit;
+  font: inherit;
+}
+
+.lobby {
+  padding: 0.75rem 1rem;
+  border: 1px solid #555;
+  border-radius: 0.5rem;
+  background: #1c1c1c;
+}
+
+.lobby h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.lobby ul {
+  max-height: 40dvh;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.lobby li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.lobby li span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .lk-prejoin {
