@@ -337,6 +337,24 @@ To stop new guests, send `DELETE` to `/v1/meetings/{meeting_id}/invitations/{id}
 the project API key. Guests who already used the link keep their sessions. The rules
 are in [ADR 0006](decisions/0006-v14-guest-admission.md).
 
+## End a meeting (V21)
+
+The organizer ends the call with **End meeting** in the browser. A backend uses its
+project key:
+
+```powershell
+Invoke-RestMethod -Method Post -Uri "$api/v1/meetings/$($meeting.id)/end" -Headers @{ Authorization = "Bearer $($issued.api_key)" }
+```
+
+The answer is 202 with state `ending`; reading the meeting shows `ended` about a second
+later. To see the recovery, run `docker compose --profile media stop livekit`, end a
+meeting and start LiveKit again: the state stays `ending` until LiveKit returns. The
+rules are in [ADR 0007](decisions/0007-v21-meeting-termination.md).
+
+Checked on 2026-12-27 in Edge and Chrome with synthetic devices: a normal end, LiveKit
+stopped with the Go server killed during the outage, and LiveKit frozen so that requests
+timed out.
+
 ## Join from the browser
 
 Requires Node.js 24, applied migrations, the running `media` profile and the Go

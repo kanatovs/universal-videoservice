@@ -24,6 +24,11 @@ func (r *repositoryStub) GetMeeting(ctx context.Context, projectID, id string) (
 	return Meeting{ID: id, ProjectID: projectID}, r.err
 }
 
+func (r *repositoryStub) EndMeeting(ctx context.Context, projectID, id string) (Meeting, error) {
+	r.projectID, r.id = projectID, id
+	return Meeting{ID: id, ProjectID: projectID, State: StateEnding}, r.err
+}
+
 func TestCreateNormalizesTitleAndGeneratesIndependentMeetings(t *testing.T) {
 	repository := &repositoryStub{}
 	service := NewService(repository)

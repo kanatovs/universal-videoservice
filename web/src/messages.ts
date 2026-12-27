@@ -47,6 +47,9 @@ export function admissionErrorMessage(error: unknown): string {
   return 'Could not save the decision. Try again in a moment.';
 }
 
+export const endedMessage =
+  'You ended the meeting. Nobody can join any more, and people still in the call will be disconnected.';
+
 export function deviceErrorMessage(error: Error): string {
   switch (error.name) {
     case 'NotAllowedError':

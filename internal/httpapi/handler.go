@@ -30,6 +30,9 @@ func NewHandler(checkReadiness func(context.Context) error, authenticate func(co
 	handlers := meetingHandlers{service: meetings}
 	mux.Handle("POST /v1/meetings", RequireProject(authenticate, http.HandlerFunc(handlers.create)))
 	mux.Handle("GET /v1/meetings/{meeting_id}", RequireProject(authenticate, http.HandlerFunc(handlers.get)))
+	mux.Handle("POST /v1/meetings/{meeting_id}/end", projectOrSession(
+		RequireProject(authenticate, http.HandlerFunc(handlers.endByProject)),
+		RequireSession(sessions, http.HandlerFunc(handlers.endByOrganizer))))
 	accessRoutes := accessHandlers{service: sessions}
 	mux.Handle("POST /v1/meetings/{meeting_id}/organizer-access", RequireProject(authenticate, http.HandlerFunc(accessRoutes.issueOrganizer)))
 	mux.HandleFunc("POST /v1/access/organizer/exchange", accessRoutes.exchangeOrganizer)

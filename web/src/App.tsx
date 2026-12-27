@@ -1,25 +1,27 @@
 import { PreJoin, type LocalUserChoices } from '@livekit/components-react';
+import { DisconnectReason } from 'livekit-client';
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError, requestMediaAccess, type MediaAccess } from './api';
+import { EndMeeting } from './EndMeeting';
 import { GuestEntry, WaitingRoom } from './Guest';
 import { Lobby } from './Lobby';
 import { MeetingRoom } from './MeetingRoom';
 import { Message } from './Message';
-import { closedMessages, deviceErrorMessage, disconnectMessage, joinErrorMessage } from './messages';
-import { forgetSession, type OpenResult, type Session } from './session';
+import { closedMessages, deviceErrorMessage, disconnectMessage, endedMessage, joinErrorMessage } from './messages';
+import { forgetSession, resumeSession, type OpenResult, type Session } from './session';
 
 // After a reload the server may still hold this participant's previous connection.
 const maxAutomaticRetries = 3;
 
 type View =
   | { step: 'loading' }
-  | { step: 'closed'; message: string }
+  | { step: 'closed'; title?: string; message: string }
   | { step: 'invited'; invitation: string }
   | { step: 'waiting' }
   | { step: 'prepare'; notice?: string }
   | { step: 'joining'; choices: LocalUserChoices }
   | { step: 'call'; choices: LocalUserChoices; access: MediaAccess }
-  | { step: 'left'; message: string };
+  | { step: 'left'; message: string; byUser: boolean };
 
 interface Props {
   opening: Promise<OpenResult>;
@@ -54,19 +56,43 @@ export function App({ opening, attemptId }: Props) {
     };
   }, [opening, show]);
 
-  function finish() {
+  function close(title: string, message: string) {
     forgetSession();
     setSession(null);
-    setView({ step: 'closed', message: 'You can close this tab.' });
+    setView({ step: 'closed', title, message });
   }
+  const finish = () => close('You left the meeting', 'You can close this tab.');
+
+  const token = session?.token;
+  const lostCall = view.step === 'left' && !view.byUser;
+  useEffect(() => {
+    if (!lostCall || token === undefined) return;
+    // The call may have closed because the organizer ended the meeting.
+    let current = true;
+    void resumeSession(token).then((result) => {
+      if (current && result.status === 'closed' && result.reason !== 'unavailable') show(result);
+    });
+    return () => {
+      current = false;
+    };
+  }, [lostCall, token, show]);
 
   if (view.step === 'loading') return <Message title="Opening the meeting…" />;
   if (view.step === 'invited') return <GuestEntry invitation={view.invitation} onResult={show} />;
   if (view.step === 'closed' || session === null) {
-    return <Message title="Meeting unavailable" text={view.step === 'closed' ? view.message : ''} />;
+    const closed = view.step === 'closed' ? view : { title: undefined, message: '' };
+    return <Message title={closed.title ?? 'Meeting unavailable'} text={closed.message} />;
   }
 
   const { participant, meeting } = session.state;
+  const isOrganizer = participant.role === 'organizer';
+  const endControl = isOrganizer && (
+    <EndMeeting
+      token={session.token}
+      meetingId={meeting.id}
+      onEnded={() => close('Meeting ended', endedMessage)}
+    />
+  );
   switch (view.step) {
     case 'waiting':
       return <WaitingRoom token={session.token} title={meeting.title} onResult={show} onLeave={finish} />;
@@ -75,7 +101,7 @@ export function App({ opening, attemptId }: Props) {
         <Prepare
           title={meeting.title}
           name={participant.display_name}
-          admitted={participant.role === 'participant'}
+          admitted={!isOrganizer}
           notice={view.notice}
           onJoin={(choices) => setView({ step: 'joining', choices })}
         />
@@ -102,13 +128,29 @@ export function App({ opening, attemptId }: Props) {
         <MeetingRoom
           access={view.access}
           choices={view.choices}
-          lobby={participant.role === 'organizer' && <Lobby token={session.token} meetingId={meeting.id} />}
+          lobby={isOrganizer && <Lobby token={session.token} meetingId={meeting.id} />}
+          controls={
+            isOrganizer && (
+              <>
+                <span className="room-title">{meeting.title}</span>
+                {endControl}
+              </>
+            )
+          }
           onConnectionFailed={() =>
             setView({ step: 'prepare', notice: 'Could not connect to the call. Try again in a moment.' })
           }
           onDisconnected={(reason) =>
             // A failed first connection has already returned to the previous step.
-            setView((now) => (now.step === 'call' ? { step: 'left', message: disconnectMessage(reason) } : now))
+            setView((now) =>
+              now.step === 'call'
+                ? {
+                    step: 'left',
+                    message: disconnectMessage(reason),
+                    byUser: reason === DisconnectReason.CLIENT_INITIATED,
+                  }
+                : now,
+            )
           }
         />
       );
@@ -119,6 +161,7 @@ export function App({ opening, attemptId }: Props) {
             Join again
           </button>
           <button onClick={finish}>Finish</button>
+          {endControl}
         </Message>
       );
   }

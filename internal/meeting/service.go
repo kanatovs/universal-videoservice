@@ -40,6 +40,7 @@ type Meeting struct {
 type Repository interface {
 	CreateMeeting(context.Context, Meeting) (Meeting, error)
 	GetMeeting(context.Context, string, string) (Meeting, error)
+	EndMeeting(ctx context.Context, projectID, id string) (Meeting, error)
 }
 
 type Service struct {
@@ -78,6 +79,15 @@ func (s *Service) Get(ctx context.Context, projectID, id string) (Meeting, error
 		return Meeting{}, ErrInvalidID
 	}
 	return s.repository.GetMeeting(ctx, projectID, id)
+}
+
+// End closes a meeting permanently. The caller authorizes the project or organizer.
+// The result stays StateEnding until the Cleaner confirms that the media room is gone.
+func (s *Service) End(ctx context.Context, projectID, id string) (Meeting, error) {
+	if !validID(projectID, "prj_") || !validID(id, "mtg_") {
+		return Meeting{}, ErrInvalidID
+	}
+	return s.repository.EndMeeting(ctx, projectID, id)
 }
 
 func validID(value, prefix string) bool {

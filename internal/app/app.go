@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/kanatovs/universal-videoservice/internal/access"
@@ -33,7 +34,8 @@ func Run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	}
 	defer pool.Close()
 	authenticator := project.NewAuthenticator(postgres.NewProjectStore(pool))
-	meetings := meeting.NewService(postgres.NewMeetingStore(pool))
+	meetingStore := postgres.NewMeetingStore(pool)
+	meetings := meeting.NewService(meetingStore)
 	accessStore := postgres.NewAccessStore(pool)
 	sessions := access.NewService(accessStore)
 	var checkMedia func(context.Context) error
@@ -46,6 +48,14 @@ func Run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 		}
 		checkMedia = client.Check
 		mediaAccess = access.NewMediaService(accessStore, client, cfg.LiveKit.BrowserURL())
+		cleanupCtx, stopCleanup := context.WithCancel(ctx)
+		var cleanup sync.WaitGroup
+		cleanup.Go(func() { meeting.NewCleaner(meetingStore, client, logger).Run(cleanupCtx) })
+		// Runs before the pool closes. Interrupted work continues after a restart.
+		defer func() {
+			stopCleanup()
+			cleanup.Wait()
+		}()
 	}
 	server := &http.Server{
 		Handler:           httpapi.NewHandler(pool.Ping, authenticator.Authenticate, meetings, sessions, checkMedia, mediaAccess),

@@ -7,9 +7,15 @@ export interface Participant {
   admission: 'waiting' | 'admitted' | 'rejected';
 }
 
+export interface Meeting {
+  id: string;
+  title: string;
+  state: MeetingState;
+}
+
 export interface SessionState {
   participant: Participant;
-  meeting: { id: string; title: string; state: MeetingState };
+  meeting: Meeting;
 }
 
 export interface MediaAccess {
@@ -98,6 +104,10 @@ export function decideAdmission(
     method: 'POST',
     ...get(token),
   });
+}
+
+export function endMeeting(token: string, meetingId: string) {
+  return request<Meeting>(`/v1/meetings/${meetingId}/end`, { method: 'POST', ...get(token) });
 }
 
 export function requestMediaAccess(token: string, attemptId: string, signal?: AbortSignal) {

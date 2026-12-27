@@ -359,7 +359,7 @@ reconnection identity, and eventual consistency.
   - Dependencies: V16, V09.
   - Commit: `feat(moderation): add organizer participant controls`.
 
-- [ ] **V21 — Terminate meetings with recoverable partial failures**
+- [x] **V21 — Terminate meetings with recoverable partial failures**
   - Scope: authorized end operation, `ending` state, new-access prohibition,
     persistent pending media cleanup, bounded retry, final confirmation and UI.
     Make end requests idempotent and follow V09 room-recreation guarantees.
@@ -367,7 +367,7 @@ reconnection identity, and eventual consistency.
   - Acceptance: repeat end is safe; media outage is not reported as success;
     restart resumes pending cleanup; admission/token/end races are tested.
   - Verification: Go/web checks and real outage/restart/end scenarios.
-  - Dependencies: V20.
+  - Dependencies: V16.
   - Commit: `feat(meetings): add recoverable meeting termination`.
 
 - [ ] **V22 — Reconcile media state and support reconnect UX**

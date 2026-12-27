@@ -32,6 +32,12 @@ func (s *meetingRepository) GetMeeting(ctx context.Context, projectID, id string
 	return meeting.Meeting{}, s.err
 }
 
+func (s *meetingRepository) EndMeeting(ctx context.Context, projectID, id string) (meeting.Meeting, error) {
+	s.calls++
+	s.projectID = projectID
+	return meeting.Meeting{ID: id, State: meeting.StateEnding}, s.err
+}
+
 func TestCreateMeetingRejectsInvalidBodiesBeforeStorage(t *testing.T) {
 	for _, tc := range []struct {
 		name, body, contentType string
