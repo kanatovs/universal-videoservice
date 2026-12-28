@@ -17,6 +17,8 @@ type Config struct {
 	LogLevel        slog.Level
 	DatabaseURL     string
 	LiveKit         LiveKit
+	// WebDir holds the built web client. Empty means that the server offers only the API.
+	WebDir string
 }
 
 func Load() (Config, error) {
@@ -64,7 +66,24 @@ func Load() (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
+	cfg.WebDir = strings.TrimSpace(os.Getenv("WEB_DIR"))
 	return cfg, nil
+}
+
+// LoadPublicURL returns the origin that browsers use to open the service.
+// A non-empty override, such as a command flag, replaces PUBLIC_URL.
+func LoadPublicURL(override string) (string, error) {
+	value := override
+	if value == "" {
+		value = strings.TrimSpace(os.Getenv("PUBLIC_URL"))
+	}
+	if value == "" {
+		return "http://127.0.0.1:8080", nil
+	}
+	if !validOrigin(value, "http", "https") {
+		return "", fmt.Errorf("public URL must be an HTTP(S) origin with a valid port and without credentials, query or fragment")
+	}
+	return strings.TrimSuffix(value, "/"), nil
 }
 
 // LoadDatabaseURL is shared by the server and the local administrative command.

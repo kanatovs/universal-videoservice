@@ -54,6 +54,28 @@ jobs:
       - run: npm test -- --run
       - run: npm run build
 
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Start the application as in the README
+        run: |
+          cp .env.example .env
+          docker compose --profile app up -d --build --wait
+      - name: Open a meeting
+        run: |
+          curl --fail --silent --show-error http://127.0.0.1:8080/ | grep '<div id="root">'
+          curl --fail --silent --show-error http://127.0.0.1:8080/readyz/media
+          ticket="$(docker compose --profile app exec -T server admin meeting open | jq -r '.organizer_link | split("#ticket=")[1]')"
+          curl --fail --silent --show-error --output /dev/null \
+            --json "{\"ticket\":\"$ticket\"}" http://127.0.0.1:8080/v1/access/organizer/exchange
+      - name: Show service logs on failure
+        if: failure()
+        run: docker compose --profile app logs --tail=100
+
   integration:
     runs-on: ubuntu-24.04
     timeout-minutes: 20

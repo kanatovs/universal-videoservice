@@ -10,7 +10,7 @@ import (
 
 func cleanEnvironment(t *testing.T) {
 	t.Helper()
-	for _, key := range []string{"HTTP_ADDR", "HTTP_SHUTDOWN_TIMEOUT", "LOG_LEVEL", "DATABASE_URL", "LIVEKIT_URL", "LIVEKIT_API_KEY", "LIVEKIT_API_SECRET", "LIVEKIT_PUBLIC_URL"} {
+	for _, key := range []string{"HTTP_ADDR", "HTTP_SHUTDOWN_TIMEOUT", "LOG_LEVEL", "DATABASE_URL", "LIVEKIT_URL", "LIVEKIT_API_KEY", "LIVEKIT_API_SECRET", "LIVEKIT_PUBLIC_URL", "WEB_DIR", "PUBLIC_URL"} {
 		t.Setenv(key, "")
 		if err := os.Unsetenv(key); err != nil {
 			t.Fatal(err)
@@ -43,6 +43,27 @@ func TestLoadOverrides(t *testing.T) {
 	if cfg.HTTPAddr != "[::1]:9090" || cfg.ShutdownTimeout != 250*time.Millisecond || cfg.LogLevel != slog.LevelDebug ||
 		cfg.DatabaseURL != "postgresql://demo:synthetic-password@localhost:5432/example?sslmode=require" {
 		t.Fatalf("unexpected overrides: %+v", cfg)
+	}
+}
+
+func TestLoadPublicURL(t *testing.T) {
+	for value, want := range map[string]string{
+		"":                            "http://127.0.0.1:8080",
+		"https://meet.example.test/":  "https://meet.example.test",
+		"http://127.0.0.1:18080":      "http://127.0.0.1:18080",
+		"ftp://meet.example.test":     "",
+		"https://meet.example.test/a": "",
+		"https://user@example.test":   "",
+	} {
+		t.Setenv("PUBLIC_URL", value)
+		got, err := LoadPublicURL("")
+		if got != want || (err == nil) != (want != "") {
+			t.Errorf("%q: got %q %v", value, got, err)
+		}
+	}
+	t.Setenv("PUBLIC_URL", "https://meet.example.test")
+	if got, err := LoadPublicURL("http://localhost:9000"); err != nil || got != "http://localhost:9000" {
+		t.Errorf("override: got %q %v", got, err)
 	}
 }
 

@@ -73,9 +73,10 @@ flowchart LR
 
 Runtime scope is one Go process, dedicated PostgreSQL, and an optional single
 LiveKit node under the Compose media profile.
-Goose is a separate manually invoked tool, not part of server startup. The web
-client in `web/` is a separate Vite application that uses only the public HTTP API
-and LiveKit. There is no webhook processing yet. The separate
+Goose is a separate tool, not part of server startup: it is run by hand in development and
+by its own container in the `app` profile. The web client in `web/` uses only the public
+HTTP API and LiveKit. Vite serves it in development; the Go server serves the built files
+when `WEB_DIR` is set ([ADR 0008](decisions/0008-v29-local-package.md)). There is no webhook processing yet. The separate
 administrative CLI is a short-lived trusted local process.
 The server and each CLI invocation own different pool instances; shared nodes
 in this diagram represent package implementations, not shared process memory.
@@ -109,7 +110,10 @@ migrations/00001_create_app_schema.sql  app namespace, no domain tables
 migrations/00002_create_projects_and_api_keys.sql  projects and protected key metadata
 migrations/00003_create_meetings.sql  scoped meetings and lifecycle constraints
 migrations/00004_create_organizer_access.sql  participants, tickets and sessions
-compose.yaml                       pinned PostgreSQL and optional local LiveKit
+internal/httpapi/web.go            built web client and its security headers
+internal/httpapi/rate_limit.go     request limits for public exchange routes
+Dockerfile                         server, admin, migrations and web client in one image
+compose.yaml                       pinned PostgreSQL, optional LiveKit and packaged application
 deploy/livekit/livekit.yaml        loopback single-node media configuration
 .env.example                       safe sample settings
 go.mod / go.sum                    runtime dependency versions and checksums

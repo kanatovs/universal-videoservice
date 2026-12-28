@@ -27,6 +27,15 @@ func TestInvalidArgumentsAreNotEchoed(t *testing.T) {
 	}
 }
 
+func TestMeetingOpenRejectsInvalidURLBeforeStorage(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://video@127.0.0.1:1/video")
+	var stdout, stderr bytes.Buffer
+	code := run([]string{"meeting", "open", "--url", "ftp://private-argument"}, &stdout, &stderr)
+	if code != 1 || !strings.Contains(stderr.String(), "public URL") || strings.Contains(stderr.String(), "private-argument") {
+		t.Fatal("invalid URL was accepted or echoed")
+	}
+}
+
 func TestAdministrativeCommandRequiresDatabaseConfiguration(t *testing.T) {
 	t.Setenv("DATABASE_URL", "")
 	var stdout, stderr bytes.Buffer

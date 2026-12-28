@@ -444,6 +444,8 @@ Study: threat boundaries, browser testing, readiness, deployment networking,
 release reproducibility, and operational diagnostics.
 
 - [ ] **V27 — Complete targeted security and resource limits**
+  - Progress: request limits on the public exchange routes and security headers for the
+    web page were added with V29. The audit and expiry cleanup remain.
   - Scope: audit existing auth/tenant checks; body sizes, pagination/message bounds,
     sensible request rate limits for public admission/exchange routes, safe errors,
     session/invitation expiry cleanup, security headers and credential redaction.
@@ -467,7 +469,7 @@ release reproducibility, and operational diagnostics.
   - Dependencies: V27.
   - Commit: `test(e2e): cover the organizer and guest meeting lifecycle`.
 
-- [ ] **V29 — Package a complete local demonstration**
+- [x] **V29 — Package a complete local demonstration**
   - Scope: backend/frontend images, full Compose profile, health checks,
     persistent volumes, safe example configuration, and example startup option.
     Choose whether the Go server or proxy serves built web assets and document it.

@@ -1,0 +1,12 @@
+# Only what the image needs. Credentials and local tools must never enter the build.
+*
+!go.mod
+!go.sum
+!cmd
+!internal
+!migrations
+!web
+web/node_modules
+web/dist
+**/.env
+**/.env.*
