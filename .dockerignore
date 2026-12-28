@@ -10,3 +10,6 @@ web/node_modules
 web/dist
 **/.env
 **/.env.*
+web/e2e
+web/playwright.config.ts
+web/test-results

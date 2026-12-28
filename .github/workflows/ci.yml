@@ -65,13 +65,27 @@ jobs:
         run: |
           cp .env.example .env
           docker compose --profile app up -d --build --wait
-      - name: Open a meeting
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install the test browser
+        working-directory: web
         run: |
-          curl --fail --silent --show-error http://127.0.0.1:8080/ | grep '<div id="root">'
-          curl --fail --silent --show-error http://127.0.0.1:8080/readyz/media
-          ticket="$(docker compose --profile app exec -T server admin meeting open | jq -r '.organizer_link | split("#ticket=")[1]')"
-          curl --fail --silent --show-error --output /dev/null \
-            --json "{\"ticket\":\"$ticket\"}" http://127.0.0.1:8080/v1/access/organizer/exchange
+          npm ci
+          npx playwright install --with-deps --only-shell chromium
+      - name: Browser acceptance tests
+        working-directory: web
+        run: npm run test:e2e
+      # Traces contain only throwaway credentials of this run.
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: browser-traces
+          path: web/test-results
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Show service logs on failure
         if: failure()
         run: docker compose --profile app logs --tail=100

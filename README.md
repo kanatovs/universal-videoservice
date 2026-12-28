@@ -106,6 +106,10 @@ CI also runs the integration suite with the race detector against real PostgreSQ
 and LiveKit containers. It covers project isolation, concurrent ticket use, guest
 admission, expiry, revocation and migration rollback. See [how to run it locally](docs/development.md#verify).
 
+Browser tests hold a real call in the packaged application: the waiting room, admission,
+video, chat, the organizer leaving and returning, rejection and the end. The
+[acceptance checklist](docs/acceptance.md) shows what is automated and what is not.
+
 ## Known limitations
 
 - Access guarantees were tested against a real LiveKit server. An already issued

@@ -458,7 +458,7 @@ release reproducibility, and operational diagnostics.
   - Dependencies: V26.
   - Commit: `fix(security): enforce release access and resource boundaries`.
 
-- [ ] **V28 — Automate the complete browser acceptance scenario**
+- [x] **V28 — Automate the complete browser acceptance scenario**
   - Scope: selected browser automation tooling, fake-media setup where supported,
     organizer/guest contexts, waiting, admission, return, chat, and termination.
     Keep manual coverage for actual devices, screen selection and real networks.
