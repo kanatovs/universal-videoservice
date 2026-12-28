@@ -1,9 +1,10 @@
 import {
   LiveKitRoom,
   VideoConference,
+  useConnectionState,
   type LocalUserChoices,
 } from '@livekit/components-react';
-import { ConnectionError, type DisconnectReason } from 'livekit-client';
+import { ConnectionError, ConnectionState, type DisconnectReason } from 'livekit-client';
 import { useCallback, useState } from 'react';
 import type { MediaAccess } from './api';
 import { deviceErrorMessage } from './messages';
@@ -11,7 +12,7 @@ import { deviceErrorMessage } from './messages';
 interface Props {
   access: MediaAccess;
   choices: LocalUserChoices;
-  /** Shown over the call. */
+  /** Shown over the call after the first connection. */
   lobby?: React.ReactNode;
   /** Shown in a bar above the call. */
   controls?: React.ReactNode;
@@ -54,11 +55,18 @@ export function MeetingRoom({ access, choices, lobby, controls, onConnectionFail
               {deviceError} <button onClick={() => setDeviceError(null)}>Dismiss</button>
             </div>
           )}
-          {lobby}
+          <OnceConnected>{lobby}</OnceConnected>
         </div>
         {/* Includes remote audio playback, chat and screen sharing. */}
         <VideoConference />
       </div>
     </LiveKitRoom>
   );
+}
+
+/** The server refuses admission until the organizer is in the call. Stays visible while reconnecting. */
+function OnceConnected({ children }: { children: React.ReactNode }) {
+  const state = useConnectionState();
+  const connecting = state === ConnectionState.Connecting || state === ConnectionState.Disconnected;
+  return connecting ? null : children;
 }

@@ -1,6 +1,6 @@
 import { act, cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { ConnectionError, DisconnectReason } from 'livekit-client';
+import { ConnectionError, ConnectionState, DisconnectReason } from 'livekit-client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import {
   ApiError,
@@ -16,7 +16,7 @@ import {
 import { App } from './App';
 import type { OpenResult } from './session';
 
-const room = vi.hoisted(() => ({ props: null as null | Record<string, unknown> }));
+const room = vi.hoisted(() => ({ props: null as null | Record<string, unknown>, state: 'connected' }));
 
 vi.mock('./api', async (original) => ({
   ...(await original<typeof import('./api')>()),
@@ -40,6 +40,7 @@ vi.mock('@livekit/components-react', () => ({
     return <div>{props.children}</div>;
   },
   VideoConference: () => <p>In call</p>,
+  useConnectionState: () => room.state,
 }));
 
 const media = vi.mocked(requestMediaAccess);
@@ -71,6 +72,7 @@ beforeEach(() => {
   for (const mock of [media, read, waitingList, decide, end, vi.mocked(exchangeInvitation)]) mock.mockReset();
   waitingList.mockResolvedValue({ participants: [] });
   room.props = null;
+  room.state = ConnectionState.Connected;
 });
 
 afterEach(() => {
@@ -218,6 +220,19 @@ test('the organizer admits and rejects waiting guests during the call', async ()
   await userEvent.click(screen.getByRole('button', { name: 'Reject Eve' }));
   expect(decide).toHaveBeenLastCalledWith('ses_1', 'mtg_1', 'par_3', 'reject');
   expect(screen.queryByText('Eve')).toBeNull();
+});
+
+test.each([
+  [ConnectionState.Connecting, false],
+  [ConnectionState.Reconnecting, true],
+])('while the organizer is %s, waiting guests are shown: %s', async (state, shown) => {
+  room.state = state;
+  media.mockResolvedValue(access);
+  waitingList.mockResolvedValue({ participants: [guest('waiting')] });
+  await join();
+  await screen.findByText('In call');
+  await act(async () => {});
+  expect(screen.queryByRole('button', { name: 'Admit Bob' }) !== null).toBe(shown);
 });
 
 test('a guest in the call does not ask for the waiting list', async () => {
