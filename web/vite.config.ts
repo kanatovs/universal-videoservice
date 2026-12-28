@@ -10,5 +10,5 @@ export default defineConfig({
   preview: { host: '127.0.0.1', port: 5173, strictPort: true, proxy },
   // Mostly the LiveKit client, which every meeting page needs.
   build: { chunkSizeWarningLimit: 1000 },
-  test: { environment: 'jsdom', restoreMocks: true },
+  test: { include: ['src/**/*.test.{ts,tsx}'], environment: 'jsdom', restoreMocks: true },
 });

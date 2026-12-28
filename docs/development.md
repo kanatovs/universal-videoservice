@@ -636,6 +636,7 @@ broker was added.
 - [V08 local media decision](decisions/0003-v08-livekit.md)
 - [V08 implementation report](report-v08.md)
 - [V10 media claims decision](decisions/0005-v10-media-claims.md)
+- [Acceptance checklist and browser tests](acceptance.md)
 - [V29 packaging decision](decisions/0008-v29-local-package.md)
 - [Organizer access and browser handoff](access-v07.md)
 - [Roadmap](ROADMAP.md)
