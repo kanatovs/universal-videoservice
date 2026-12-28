@@ -33,6 +33,8 @@ export function guestErrorMessage(error: unknown): string {
         return 'Enter a name of up to 100 characters.';
       case 'lobby_full':
         return 'Too many guests are waiting for this meeting. Try again later.';
+      case 'rate_limited':
+        return 'Too many attempts from your network. Wait a minute, then try again.';
       case 'network':
         return 'No connection to the meeting service. Check your network and try again.';
     }

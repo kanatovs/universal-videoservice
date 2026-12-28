@@ -901,6 +901,9 @@
               }
             }
           },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
           "503": {
             "description": "Access storage temporarily unavailable, without internal error details.",
             "headers": {
@@ -1164,6 +1167,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           },
           "503": {
             "$ref": "#/components/responses/Error503"
@@ -2068,8 +2074,15 @@
         }
       },
       "Error429": {
-        "description": "Request rate limit reached. Follow Retry-After when supplied.",
+        "description": "rate_limited: too many requests from this address. Retry after the given delay.",
         "headers": {
+          "Retry-After": {
+            "description": "Seconds to wait.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
           "Cache-Control": {
             "description": "Must be no-store.",
             "schema": {

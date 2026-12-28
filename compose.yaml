@@ -20,7 +20,7 @@ services:
 
   livekit:
     image: livekit/livekit-server:v1.14.0@sha256:b0d5e14b41154c43a4b0128f58f82be2aa2ed1eaddbc4bb9aec2913b4fc23df2
-    profiles: [media]
+    profiles: [media, app]
     command: ["--config", "/etc/livekit.yaml"]
     environment:
       LIVEKIT_KEYS: "${LIVEKIT_API_KEY:-}: '${LIVEKIT_API_SECRET:-}'"
@@ -36,6 +36,54 @@ services:
       timeout: 3s
       retries: 15
       start_period: 5s
+
+  # Applies pending migrations and exits before the server starts.
+  migrate:
+    image: universal-videoservice:local
+    build: .
+    profiles: [app]
+    command: ["goose", "-env", "none", "-dir", "/app/migrations", "up"]
+    environment:
+      GOOSE_DRIVER: postgres
+      GOOSE_DBSTRING: &database_url "postgres://${POSTGRES_USER:-video}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-video}?sslmode=disable"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  server:
+    image: universal-videoservice:local
+    build: .
+    profiles: [app]
+    environment:
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      DATABASE_URL: *database_url
+      # The server uses the Compose network; browsers use the published port.
+      LIVEKIT_URL: http://livekit:7880
+      LIVEKIT_PUBLIC_URL: ws://127.0.0.1:7880
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-}
+      PUBLIC_URL: http://127.0.0.1:${APP_PORT:-8080}
+    ports:
+      - "127.0.0.1:${APP_PORT:-8080}:8080"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      livekit:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-T", "3", "-O", "/dev/null", "http://127.0.0.1:8080/readyz"]
+      interval: 2s
+      timeout: 4s
+      retries: 15
+      start_period: 5s
+    # Longer than HTTP_SHUTDOWN_TIMEOUT, so requests can finish.
+    stop_grace_period: 15s
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
 
 volumes:
   postgres_data:

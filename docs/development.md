@@ -4,6 +4,33 @@ Detailed setup, API usage, configuration and verification for local development.
 For an overview, start with the [README](../README.md). Run every command from the
 repository root. Stage labels such as V08 refer to the [roadmap](ROADMAP.md).
 
+## Run the packaged application (V29)
+
+The [README quick start](../README.md#quick-start) needs only Docker. It builds one image
+and starts the Compose profile `app`: PostgreSQL, LiveKit, a container that applies
+migrations and exits, and the server with the web client on `127.0.0.1:8080`.
+
+```powershell
+docker compose --profile app up -d --build --wait
+docker compose --profile app exec server admin meeting open --title "Planning" --name "Alice"
+docker compose --profile app logs server
+docker compose --profile app down
+```
+
+`down` keeps the database volume. The profile uses the same volume as the development
+setup below. `meeting open` also creates a project; pass `--project-id` to use an existing
+one. Stop the packaged server before running the Go server on the same port. Everything
+is reachable from this computer only.
+
+The two exchange routes return 429 `rate_limited` with `Retry-After` after 30 quick
+requests from one address. The reasons for this design are in
+[ADR 0008](decisions/0008-v29-local-package.md).
+
+Checked on 2026-12-28 from a clean copy with an empty database: startup, stored data after
+`down` and `up`, and a call between Edge and Chrome with synthetic devices.
+
+The rest of this guide runs the server and the web client without containers.
+
 ## Prerequisites
 
 - Go 1.27.5, pinned in `go.mod`.
@@ -506,6 +533,9 @@ service; the Go process reads only its own environment.
 | `HTTP_SHUTDOWN_TIMEOUT` | `10s` | Positive Go duration |
 | `LOG_LEVEL` | `INFO` | DEBUG, INFO, WARN, ERROR; case-insensitive |
 | `DATABASE_URL` | Required | PostgreSQL URL with explicit host and database |
+| `WEB_DIR` | Unset, API only | Directory with the built web client, such as `web/dist` |
+| `PUBLIC_URL` | `http://127.0.0.1:8080` | HTTP(S) origin for links printed by `admin meeting open` |
+| `APP_PORT` | `8080` | Loopback port of the packaged application |
 | `POSTGRES_DB` | `video` | Compose initialization database |
 | `POSTGRES_USER` | `video` | Compose initialization user; local superuser for development |
 | `POSTGRES_PASSWORD` | Required | Compose initialization password; never committed |
@@ -606,6 +636,7 @@ broker was added.
 - [V08 local media decision](decisions/0003-v08-livekit.md)
 - [V08 implementation report](report-v08.md)
 - [V10 media claims decision](decisions/0005-v10-media-claims.md)
+- [V29 packaging decision](decisions/0008-v29-local-package.md)
 - [Organizer access and browser handoff](access-v07.md)
 - [Roadmap](ROADMAP.md)
 - [V02 verification](verification-v02.md): historical foundation checks.

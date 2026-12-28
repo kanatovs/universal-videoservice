@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"os"
 	"sync"
 	"time"
 
@@ -57,8 +58,19 @@ func Run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 			cleanup.Wait()
 		}()
 	}
+	handler := httpapi.NewHandler(pool.Ping, authenticator.Authenticate, meetings, sessions, checkMedia, mediaAccess)
+	if cfg.WebDir != "" {
+		mediaURL := ""
+		if cfg.LiveKit.Enabled() {
+			mediaURL = cfg.LiveKit.BrowserURL()
+		}
+		if handler, err = httpapi.WithWebClient(handler, os.DirFS(cfg.WebDir), mediaURL); err != nil {
+			listener.Close()
+			return err
+		}
+	}
 	server := &http.Server{
-		Handler:           httpapi.NewHandler(pool.Ping, authenticator.Authenticate, meetings, sessions, checkMedia, mediaAccess),
+		Handler:           handler,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      15 * time.Second,

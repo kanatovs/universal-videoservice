@@ -7,7 +7,7 @@ meetings through a REST API. The service owns projects, meetings and access rule
 [LiveKit](https://livekit.io/) handles the media.
 
 > **Status: in development.** An organizer and guests can hold a call in the browser
-> on one machine. Packaging and HTTPS deployment are next.
+> on one machine, started with one command. HTTPS deployment is next.
 > See the [roadmap](docs/ROADMAP.md).
 
 ## What works today
@@ -29,8 +29,8 @@ meetings through a REST API. The service owns projects, meetings and access rule
   explains expired links and blocked devices.
 - **LiveKit adapter:** room management, room-scoped tokens and a readiness probe
   that checks real credentials.
-- **Operations:** JSON logs, health and readiness probes, request deadlines and
-  graceful shutdown.
+- **Operations:** one container image, JSON logs, health and readiness probes, request
+  deadlines, rate limits on public routes and graceful shutdown.
 
 ## Stack
 
@@ -73,32 +73,26 @@ Details are in the [architecture document](docs/architecture.md).
 | `POST /v1/meetings/{meeting_id}/participants/{participant_id}/admit` | Organizer session | Admit a guest |
 | `POST /v1/meetings/{meeting_id}/participants/{participant_id}/reject` | Organizer session | Reject a guest |
 
-The [OpenAPI document](api/openapi.yaml) also contains a draft of the planned route that ends a meeting.
+Requests, responses and errors are described in the [OpenAPI document](api/openapi.yaml).
 
 ## Quick start
 
-Requires Go 1.27.5 and Docker with Compose. In Bash:
+Requires only Docker with Compose. The first build downloads the base images and dependencies.
 
 ```bash
 cp .env.example .env    # local example values only
-docker compose up -d --wait postgres
-
-export DATABASE_URL="$(grep '^DATABASE_URL=' .env | cut -d= -f2-)"
-go run github.com/pressly/goose/v3/cmd/goose@v3.30.2 -env none -dir migrations postgres "$DATABASE_URL" up
-go run ./cmd/admin project create --name "Demo platform"
-go run ./cmd/server
+docker compose --profile app up -d --build --wait
+docker compose --profile app exec server admin meeting open
 ```
 
-Then, in another terminal:
+The last command creates a meeting and prints two links. Open the organizer link within
+60 seconds; it works once. Open the guest link in another window, enter a name, and admit
+the guest as the organizer. If port 8080 is taken, change `APP_PORT` in `.env`.
 
-```bash
-curl -i http://127.0.0.1:8080/readyz
-```
+`docker compose --profile app down` stops everything and keeps the data.
 
-To open a call in the browser, follow
-[Join from the browser](docs/development.md#join-from-the-browser).
-The [development guide](docs/development.md) has PowerShell commands, API key and
-meeting examples, LiveKit setup and the configuration reference.
+To change the code, follow the [development guide](docs/development.md). It has the setup
+without containers, API key and meeting examples, and the configuration reference.
 
 ## Tests
 
@@ -118,7 +112,7 @@ admission, expiry, revocation and migration rollback. See [how to run it locally
   media token can sometimes be reused after a participant is removed; the
   [decision record](docs/decisions/0004-v09-access-guarantees.md) explains what the
   service will and will not promise.
-- The Compose setup is for local development, not production.
+- The Compose setup works only on the computer that runs it. It is not for production.
 - No license has been selected yet.
 
 ## Documentation
